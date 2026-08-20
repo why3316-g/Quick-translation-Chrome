@@ -1,0 +1,72 @@
+# 快译 · Quick Translate
+
+一个给自己用的轻量 Chrome 翻译插件：选中网页文字后点击插件，或者直接输入单词/短句，即可查看中英翻译；英文单词会额外展示音标、发音、多个词性释义和例句。
+
+## 已实现功能
+
+- 点击插件后自动读取当前网页选中文字
+- 英文 → 中文、中文 → 英文、自动识别
+- Google Cloud Translation Basic v2 翻译
+- 英文单词的音标、音频、多个词性释义和例句
+- 浏览器朗读兜底
+- 复制、交换方向、收藏
+- 本地最近查询和 24 小时缓存
+- 本地 API Key 设置与测试
+- 错误提示会告诉你下一步怎么处理
+
+## 安装
+
+1. 打开 Chrome，访问 `chrome://extensions`。
+2. 打开右上角“开发者模式”。
+3. 点击“加载已解压的扩展程序”。
+4. 选择本目录：`快译`。
+
+## 配置 Google Translation API
+
+### 1. 创建 Google Cloud 项目
+
+进入 [Google Cloud Console](https://console.cloud.google.com/)，创建或选择一个项目。
+
+### 2. 启用 Cloud Translation API
+
+在“API 和服务”中启用 **Cloud Translation API**。
+
+### 3. 创建 API Key
+
+在“凭据”中创建 API Key，并在 API 限制中只允许 **Cloud Translation API**。建议同时设置预算和用量提醒。
+
+### 4. 粘贴到插件
+
+点击插件右上角的设置按钮，粘贴 Key，点击“保存并测试”。Key 只写入当前 Chrome 用户的 `chrome.storage.local`，不会写入项目文件。
+
+Google Cloud Translation 当前每月前 500,000 个字符免费；超出后按官方价格计费。即便只用免费额度，Google Cloud Translation 仍要求项目绑定有效结算账户。请以 [Google 官方价格说明](https://cloud.google.com/products/translate/pricing) 和 [官方配置说明](https://docs.cloud.google.com/translate/docs/setup) 为准。
+
+## 隐私与权限
+
+插件只申请以下权限：
+
+- `storage`：保存 Key、历史、收藏和缓存，仅在本机。
+- `activeTab` + `scripting`：只有点击插件按钮时，读取当前网页用户选中的文字。
+- `clipboardWrite`：复制译文。
+- `translation.googleapis.com`：调用 Google 翻译。
+- `api.dictionaryapi.dev`：查询英文单词释义和发音。
+
+不会读取网页全文、网页地址、浏览历史或 Google 账号信息。只有用户主动输入或选中的文本会发送给对应翻译/词典服务。
+
+## 开发与验证
+
+本项目没有 Node 依赖，也不需要构建。修改后在项目目录运行：
+
+```powershell
+node --test tests\*.test.js
+node --check popup.js
+node --check background.js
+node --check api/google-translate.js
+node --check api/dictionary.js
+node --check storage/local-store.js
+Get-Content -Raw manifest.json | ConvertFrom-Json | Out-Null
+```
+
+## 项目边界
+
+当前版本不做整页翻译、PDF、OCR、云同步、账号系统和 AI 长解释。先使用一段时间，再根据真实频率决定是否增加功能，避免重新变成一个臃肿的翻译工具。

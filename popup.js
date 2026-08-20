@@ -1,0 +1,415 @@
+const { validateInput, getLanguagePair, isEnglishWord, makeCacheKey, formatRelativeTime } = KuaiyiUtils;
+const store = KuaiyiStore.createLocalStore(chrome.storage.local);
+const translator = KuaiyiGoogleTranslate.createGoogleTranslator();
+const dictionaryClient = KuaiyiDictionary.createDictionaryClient();
+
+const state = {
+  direction: 'auto',
+  latestResult: null,
+  latestDictionary: null,
+  requestId: 0,
+  selectedInput: false,
+  favoriteActive: false
+};
+
+const elements = {
+  sourceInput: document.getElementById('sourceInput'),
+  inputCounter: document.getElementById('inputCounter'),
+  sourceHint: document.getElementById('sourceHint'),
+  translateButton: document.getElementById('translateButton'),
+  directionButtons: [...document.querySelectorAll('.direction-button')],
+  appStatus: document.getElementById('appStatus'),
+  resultSection: document.getElementById('resultSection'),
+  loadingSection: document.getElementById('loadingSection'),
+  detectedLanguage: document.getElementById('detectedLanguage'),
+  resultSavedLabel: document.getElementById('resultSavedLabel'),
+  translationText: document.getElementById('translationText'),
+  dictionaryCard: document.getElementById('dictionaryCard'),
+  dictionaryWord: document.getElementById('dictionaryWord'),
+  phoneticText: document.getElementById('phoneticText'),
+  meaningsList: document.getElementById('meaningsList'),
+  historyList: document.getElementById('historyList'),
+  emptyHistory: document.getElementById('emptyHistory'),
+  toast: document.getElementById('toast'),
+  settingsPanel: document.getElementById('settingsPanel'),
+  settingsButton: document.getElementById('settingsButton'),
+  closeSettingsButton: document.getElementById('closeSettingsButton'),
+  apiKeyInput: document.getElementById('apiKeyInput'),
+  toggleKeyButton: document.getElementById('toggleKeyButton'),
+  saveKeyButton: document.getElementById('saveKeyButton'),
+  clearKeyButton: document.getElementById('clearKeyButton'),
+  settingsStatus: document.getElementById('settingsStatus'),
+  copyButton: document.getElementById('copyButton'),
+  swapButton: document.getElementById('swapButton'),
+  favoriteButton: document.getElementById('favoriteButton'),
+  speakWordButton: document.getElementById('speakWordButton'),
+  speakTranslationButton: document.getElementById('speakTranslationButton'),
+  clearHistoryButton: document.getElementById('clearHistoryButton')
+};
+
+document.addEventListener('DOMContentLoaded', initialize);
+
+async function initialize() {
+  bindEvents();
+  const preferences = await store.getPreferences();
+  state.direction = preferences.direction;
+  setDirection(state.direction, false);
+  elements.sourceInput.value = preferences.lastInput || '';
+  updateInputCounter();
+  await renderHistory();
+
+  const selectedText = await readSelectedText();
+  if (selectedText) {
+    state.selectedInput = true;
+    elements.sourceInput.value = selectedText;
+    elements.sourceHint.textContent = '已读取当前网页选中的文字';
+    updateInputCounter();
+    await submitTranslation();
+  } else {
+    elements.sourceInput.focus();
+  }
+}
+
+function bindEvents() {
+  elements.translateButton.addEventListener('click', () => submitTranslation());
+  elements.sourceInput.addEventListener('input', () => {
+    state.selectedInput = false;
+    elements.sourceHint.textContent = 'Shift + Enter 换行，Enter 直接翻译';
+    updateInputCounter();
+  });
+  elements.sourceInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      submitTranslation();
+    }
+  });
+  elements.directionButtons.forEach((button) => {
+    button.addEventListener('click', () => setDirection(button.dataset.direction));
+  });
+  elements.settingsButton.addEventListener('click', openSettings);
+  elements.closeSettingsButton.addEventListener('click', closeSettings);
+  elements.toggleKeyButton.addEventListener('click', toggleApiKeyVisibility);
+  elements.saveKeyButton.addEventListener('click', saveAndTestApiKey);
+  elements.clearKeyButton.addEventListener('click', clearApiKey);
+  elements.copyButton.addEventListener('click', () => copyText(state.latestResult?.translation || ''));
+  elements.swapButton.addEventListener('click', swapAndTranslate);
+  elements.favoriteButton.addEventListener('click', toggleFavorite);
+  elements.speakWordButton.addEventListener('click', () => playWordAudio(state.latestDictionary));
+  elements.speakTranslationButton.addEventListener('click', () => speak(state.latestResult?.translation || ''));
+  elements.clearHistoryButton.addEventListener('click', clearHistory);
+}
+
+async function readSelectedText() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) return '';
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => window.getSelection ? window.getSelection().toString().trim() : ''
+    });
+    return String(results?.[0]?.result || '').trim();
+  } catch (error) {
+    console.debug('当前页面无法读取选区', error);
+    return '';
+  }
+}
+
+function setDirection(direction, persist = true) {
+  state.direction = direction;
+  elements.directionButtons.forEach((button) => {
+    button.classList.toggle('is-active', button.dataset.direction === direction);
+  });
+  if (persist) store.setPreferences({ direction }).catch(console.error);
+}
+
+function updateInputCounter() {
+  elements.inputCounter.textContent = `${elements.sourceInput.value.length} / ${KuaiyiUtils.MAX_INPUT_LENGTH}`;
+}
+
+async function submitTranslation() {
+  const validation = validateInput(elements.sourceInput.value);
+  if (!validation.valid) {
+    setStatus(validation.message, 'error');
+    elements.sourceInput.focus();
+    return;
+  }
+
+  const text = validation.text;
+  elements.sourceInput.value = text;
+  updateInputCounter();
+  const pair = getLanguagePair(state.direction, text);
+  const cacheKey = makeCacheKey(text, pair.direction);
+  const requestId = ++state.requestId;
+  setLoading(true);
+  setStatus('', 'normal');
+
+  try {
+    const cached = await store.getCached(cacheKey);
+    if (cached) {
+      if (requestId !== state.requestId) return;
+      displayResult(cached, true);
+      setLoading(false);
+      await store.setPreferences({ lastInput: text });
+      return;
+    }
+
+    const apiKey = await store.getApiKey();
+    if (!apiKey) {
+      openSettings();
+      throw makeUiError('还没有配置 Google API Key，打开设置粘贴后即可使用。', 'MISSING_KEY');
+    }
+
+    const translation = await translator.translate({
+      text,
+      source: pair.source,
+      target: pair.target,
+      apiKey
+    });
+    let dictionary = null;
+    if (pair.source === 'en' && pair.target === 'zh-CN' && isEnglishWord(text)) {
+      try { dictionary = await dictionaryClient.lookup(text); } catch (error) { console.debug('词典查询失败', error); }
+    }
+    const result = {
+      text,
+      translation: translation.translation,
+      direction: pair.direction,
+      sourceLanguage: pair.source,
+      targetLanguage: pair.target,
+      detectedSource: translation.detectedSource,
+      dictionary
+    };
+    if (requestId !== state.requestId) return;
+    await store.setCached(cacheKey, result);
+    await store.saveResult(result);
+    await store.setPreferences({ lastInput: text });
+    displayResult(result, false);
+    await renderHistory();
+    setStatus('已翻译 · 结果只保存在本机', 'success');
+  } catch (error) {
+    if (requestId !== state.requestId) return;
+    setStatus(getFriendlyError(error), 'error');
+  } finally {
+    if (requestId === state.requestId) setLoading(false);
+  }
+}
+
+function displayResult(result, fromCache) {
+  state.latestResult = result;
+  state.latestDictionary = result.dictionary || null;
+  state.favoriteActive = false;
+  elements.resultSection.classList.remove('is-hidden');
+  elements.translationText.textContent = result.translation;
+  elements.detectedLanguage.textContent = result.direction === 'zh-en' ? '中译英' : '英译中';
+  elements.resultSavedLabel.textContent = fromCache ? '来自本地缓存' : '已保存到本机';
+  elements.favoriteButton.classList.remove('is-active');
+  elements.favoriteButton.textContent = '♡';
+  renderDictionary(result.dictionary);
+}
+
+function renderDictionary(dictionary) {
+  if (!dictionary) {
+    elements.dictionaryCard.classList.add('is-hidden');
+    return;
+  }
+  elements.dictionaryCard.classList.remove('is-hidden');
+  elements.dictionaryWord.textContent = dictionary.word;
+  elements.phoneticText.textContent = dictionary.phonetic || '暂无音标，点击喇叭使用浏览器朗读';
+  elements.meaningsList.replaceChildren();
+  dictionary.meanings.slice(0, 6).forEach((meaning) => {
+    const block = document.createElement('div');
+    block.className = 'meaning-block';
+    const part = document.createElement('span');
+    part.className = 'part-of-speech';
+    part.textContent = meaning.partOfSpeech || '解释';
+    block.appendChild(part);
+    meaning.definitions.slice(0, 4).forEach((definition, index) => {
+      const row = document.createElement('div');
+      row.className = 'definition-row';
+      const number = document.createElement('span');
+      number.className = 'definition-index';
+      number.textContent = `${index + 1}.`;
+      const content = document.createElement('span');
+      content.textContent = definition.definition;
+      row.append(number, content);
+      block.appendChild(row);
+      if (definition.example) {
+        const example = document.createElement('p');
+        example.className = 'example';
+        example.textContent = `“${definition.example}”`;
+        block.appendChild(example);
+      }
+    });
+    elements.meaningsList.appendChild(block);
+  });
+}
+
+async function renderHistory() {
+  const history = await store.getHistory();
+  elements.historyList.replaceChildren();
+  elements.emptyHistory.classList.toggle('is-hidden', history.length > 0);
+  history.slice(0, 8).forEach((item) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'history-item';
+    const copy = document.createElement('span');
+    const source = document.createElement('span');
+    source.className = 'history-source';
+    source.textContent = item.text;
+    const translation = document.createElement('span');
+    translation.className = 'history-translation';
+    translation.textContent = item.translation;
+    copy.append(source, translation);
+    const time = document.createElement('span');
+    time.className = 'history-time';
+    time.textContent = formatRelativeTime(item.savedAt);
+    button.append(copy, time);
+    button.addEventListener('click', () => {
+      elements.sourceInput.value = item.text;
+      setDirection(item.direction);
+      updateInputCounter();
+      submitTranslation();
+    });
+    elements.historyList.appendChild(button);
+  });
+}
+
+async function toggleFavorite() {
+  if (!state.latestResult) return;
+  const outcome = await store.toggleFavorite(state.latestResult);
+  state.favoriteActive = outcome.active;
+  elements.favoriteButton.classList.toggle('is-active', outcome.active);
+  elements.favoriteButton.textContent = outcome.active ? '♥' : '♡';
+  showToast(outcome.active ? '已加入收藏' : '已取消收藏');
+}
+
+async function swapAndTranslate() {
+  if (!state.latestResult) return;
+  elements.sourceInput.value = state.latestResult.translation;
+  setDirection(state.latestResult.direction === 'en-zh' ? 'zh-en' : 'en-zh');
+  updateInputCounter();
+  await submitTranslation();
+}
+
+async function copyText(text) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const helper = document.createElement('textarea');
+    helper.value = text;
+    document.body.appendChild(helper);
+    helper.select();
+    document.execCommand('copy');
+    helper.remove();
+  }
+  showToast('已复制译文');
+}
+
+function playWordAudio(dictionary) {
+  if (!dictionary) return;
+  const audioUrl = dictionary.audioUrls?.[0];
+  if (audioUrl) {
+    const audio = new Audio(audioUrl);
+    audio.play().catch(() => speak(dictionary.word));
+  } else {
+    speak(dictionary.word);
+  }
+}
+
+function speak(text) {
+  if (!text || !('speechSynthesis' in window)) {
+    showToast('当前浏览器不支持朗读');
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = /[\u3400-\u9fff]/.test(text) ? 'zh-CN' : 'en-US';
+  window.speechSynthesis.speak(utterance);
+}
+
+function setLoading(loading) {
+  elements.loadingSection.classList.toggle('is-hidden', !loading);
+  elements.translateButton.disabled = loading;
+}
+
+function setStatus(message, type = 'normal') {
+  elements.appStatus.textContent = message;
+  elements.appStatus.className = 'app-status';
+  if (type === 'error') elements.appStatus.classList.add('is-error');
+  if (type === 'success') elements.appStatus.classList.add('is-success');
+}
+
+function showToast(message) {
+  elements.toast.textContent = message;
+  elements.toast.classList.add('is-visible');
+  window.clearTimeout(showToast.timer);
+  showToast.timer = window.setTimeout(() => elements.toast.classList.remove('is-visible'), 1800);
+}
+
+function openSettings() {
+  elements.settingsPanel.classList.remove('is-hidden');
+  store.getApiKey().then((key) => { elements.apiKeyInput.value = key; }).catch(console.error);
+  elements.apiKeyInput.focus();
+}
+
+function closeSettings() {
+  elements.settingsPanel.classList.add('is-hidden');
+}
+
+function toggleApiKeyVisibility() {
+  const showing = elements.apiKeyInput.type === 'text';
+  elements.apiKeyInput.type = showing ? 'password' : 'text';
+  elements.toggleKeyButton.textContent = showing ? '显示' : '隐藏';
+}
+
+async function saveAndTestApiKey() {
+  const apiKey = elements.apiKeyInput.value.trim();
+  if (!apiKey) {
+    elements.settingsStatus.textContent = '请先粘贴 API Key';
+    return;
+  }
+  elements.saveKeyButton.disabled = true;
+  elements.settingsStatus.textContent = '正在测试 Key…';
+  try {
+    await translator.translate({ text: 'hello', source: 'en', target: 'zh-CN', apiKey });
+    await store.setApiKey(apiKey);
+    elements.settingsStatus.textContent = 'Key 可用，已经安全保存在本机。';
+    setStatus('翻译服务已连接，可以开始查词了。', 'success');
+    showToast('设置完成');
+  } catch (error) {
+    elements.settingsStatus.textContent = getFriendlyError(error, true);
+  } finally {
+    elements.saveKeyButton.disabled = false;
+  }
+}
+
+async function clearApiKey() {
+  await store.setApiKey('');
+  elements.apiKeyInput.value = '';
+  elements.settingsStatus.textContent = '本机 Key 已清除';
+}
+
+async function clearHistory() {
+  const history = await store.getHistory();
+  if (!history.length) return showToast('历史记录已经是空的');
+  if (!window.confirm('清空这台电脑上的全部查询记录？')) return;
+  await store.clearHistory();
+  await renderHistory();
+  showToast('历史记录已清空');
+}
+
+function makeUiError(message, code) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function getFriendlyError(error, settings = false) {
+  if (error.code === 'MISSING_KEY') return '还没有配置 Google API Key，请在设置里粘贴。';
+  if (error.code === 'AUTH') return settings ? 'Key 无效，或 Cloud Translation API 尚未启用。' : 'Google API Key 无效，请打开设置检查。';
+  if (error.code === 'QUOTA') return 'Google 翻译额度或请求频率已达到上限，请稍后重试。';
+  if (error.code === 'NETWORK') return '网络连接失败，请检查网络后重试。';
+  if (error.code === 'BAD_REQUEST') return '这段内容无法翻译，请缩短后重试。';
+  if (error.code === 'SERVER') return 'Google 翻译服务暂时不稳定，请稍后重试。';
+  return error.message || '翻译失败，请稍后重试。';
+}

@@ -1,0 +1,131 @@
+:root {
+  color-scheme: light;
+  --paper: #f7f2ea;
+  --paper-deep: #eee5d8;
+  --ink: #2c2925;
+  --muted: #8d8276;
+  --line: rgba(79, 63, 48, .14);
+  --accent: #d65a3a;
+  --accent-deep: #b9472d;
+  --honey: #f3d7a4;
+  --white: #fffdf9;
+  --shadow: 0 12px 30px rgba(82, 59, 42, .10);
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; min-width: 360px; background: var(--paper); }
+
+body {
+  color: var(--ink);
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+button, input, textarea { font: inherit; }
+button { cursor: pointer; }
+
+.app-shell {
+  width: 390px;
+  min-height: 580px;
+  padding: 18px 18px 22px;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(243, 215, 164, .48), transparent 28%),
+    var(--paper);
+}
+
+.topbar, .brand-lockup, .input-actions, .result-heading, .dictionary-heading,
+.history-heading, .section-heading, .secret-field, .result-toolbar { display: flex; align-items: center; }
+
+.topbar { justify-content: space-between; margin-bottom: 18px; }
+.brand-lockup { gap: 10px; }
+.brand-mark { display: grid; grid-template-columns: 1fr 1fr; gap: 0; width: 42px; height: 42px; padding: 7px; border-radius: 13px; color: var(--white); background: var(--accent); box-shadow: 4px 5px 0 rgba(190, 73, 45, .18); font: 700 12px/1 Georgia, serif; transform: rotate(-3deg); }
+.brand-mark span { display: grid; place-items: center; }
+.brand-mark span:last-child { color: var(--honey); font-family: "Microsoft YaHei", sans-serif; }
+.brand-name { font: 700 21px/1 Georgia, "Microsoft YaHei", serif; letter-spacing: -.04em; }
+.brand-caption { margin-top: 4px; color: var(--muted); font: 10px/1 Georgia, serif; letter-spacing: .02em; }
+
+.icon-button, .mini-button, .tool-button, .audio-button { border: 0; background: transparent; color: var(--muted); transition: color .2s, background .2s, transform .2s; }
+.icon-button { width: 34px; height: 34px; border-radius: 50%; font-size: 16px; }
+.icon-button:hover, .icon-button:focus-visible { color: var(--accent); background: rgba(214, 90, 58, .1); outline: none; }
+.icon-button.subtle { font-size: 22px; }
+
+.settings-panel { margin-bottom: 14px; padding: 15px; border: 1px solid var(--line); border-radius: 18px; background: rgba(255,253,249,.82); box-shadow: var(--shadow); }
+.section-heading { justify-content: space-between; margin-bottom: 12px; }
+.section-heading h2, .history-heading h2 { margin: 0; font: 700 17px/1.15 Georgia, "Microsoft YaHei", serif; }
+.eyebrow { margin: 0 0 5px; color: var(--accent); font: 700 9px/1 "Segoe UI", sans-serif; letter-spacing: .14em; }
+.field-label { display: block; margin: 0 0 6px; font-size: 12px; font-weight: 700; }
+.secret-field { gap: 6px; padding: 4px 5px 4px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); }
+.secret-field input { min-width: 0; flex: 1; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 12px; }
+.mini-button { padding: 4px 6px; font-size: 11px; }
+.helper-copy { margin: 9px 0 12px; color: var(--muted); font-size: 11px; }
+.inline-status { min-height: 18px; margin-top: 8px; color: var(--accent-deep); font-size: 11px; }
+
+.direction-bar { display: flex; gap: 5px; margin-bottom: 10px; padding: 4px; border: 1px solid var(--line); border-radius: 13px; background: rgba(255,253,249,.5); }
+.direction-button { flex: 1; border: 0; border-radius: 9px; padding: 8px 4px; color: var(--muted); background: transparent; font-size: 11px; transition: background .2s, color .2s, transform .2s; }
+.direction-button:hover { color: var(--ink); }
+.direction-button.is-active { color: var(--ink); background: var(--white); box-shadow: 0 2px 8px rgba(82,59,42,.08); font-weight: 700; }
+
+.input-card, .result-card, .dictionary-card, .loading-card { border: 1px solid var(--line); border-radius: 18px; background: var(--white); box-shadow: 0 8px 24px rgba(82, 59, 42, .06); }
+.input-card { padding: 14px 14px 12px; }
+.input-card-topline { display: flex; justify-content: space-between; align-items: baseline; }
+.input-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.input-counter { color: var(--muted); font-size: 10px; }
+#sourceInput { display: block; width: 100%; min-height: 90px; margin: 7px 0 9px; resize: vertical; border: 0; outline: 0; color: var(--ink); background: transparent; font: 18px/1.45 Georgia, "Microsoft YaHei", serif; }
+#sourceInput::placeholder { color: #c2b7a9; }
+.input-actions { justify-content: space-between; gap: 8px; }
+.source-hint { overflow: hidden; color: var(--muted); font-size: 10px; line-height: 1.35; }
+.primary-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 82px; border: 0; border-radius: 11px; padding: 9px 14px; color: var(--white); background: var(--accent); box-shadow: 0 5px 12px rgba(214,90,58,.22); font-size: 12px; font-weight: 700; transition: background .2s, transform .2s, box-shadow .2s; }
+.primary-button:hover, .primary-button:focus-visible { background: var(--accent-deep); box-shadow: 0 7px 16px rgba(214,90,58,.27); outline: none; transform: translateY(-1px); }
+.primary-button:disabled { cursor: wait; opacity: .65; transform: none; }
+.button-arrow { font-size: 16px; line-height: 10px; }
+.full-width { width: 100%; }
+.text-button { border: 0; padding: 4px 0; color: var(--accent); background: transparent; font-size: 11px; }
+.text-button:hover { color: var(--accent-deep); text-decoration: underline; }
+
+.app-status { min-height: 26px; padding: 8px 4px 0; color: var(--accent-deep); font-size: 11px; }
+.app-status.is-error { color: #a13f2c; }
+.app-status.is-success { color: #5c7b58; }
+.result-stack { display: grid; gap: 10px; }
+.result-card, .dictionary-card { padding: 15px; }
+.result-heading, .dictionary-heading { justify-content: space-between; align-items: flex-start; }
+.language-label { color: var(--muted); font-size: 11px; }
+.saved-label { color: #6d8966; font-size: 10px; }
+.translation-text { margin: 12px 0 14px; color: var(--ink); font: 700 26px/1.25 Georgia, "Microsoft YaHei", serif; letter-spacing: -.03em; word-break: break-word; }
+.result-toolbar { gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.tool-button { padding: 4px 5px; font-size: 11px; }
+.tool-button:hover, .tool-button:focus-visible { color: var(--accent); outline: none; }
+.tool-button-accent { margin-left: auto; color: var(--accent); }
+.favorite-button { width: 28px; font-size: 20px; line-height: 16px; }
+.favorite-button.is-active { color: var(--accent); }
+.dictionary-card { background: #fffaf2; }
+.dictionary-heading h2 { margin: 0; font: 700 23px/1 Georgia, serif; }
+.audio-button { width: 32px; height: 32px; border-radius: 50%; background: var(--honey); font-size: 14px; }
+.audio-button:hover, .audio-button:focus-visible { background: #ecc886; outline: none; transform: scale(1.04); }
+.phonetic-text { margin-top: 5px; color: var(--muted); font: 14px/1.2 Georgia, serif; }
+.meanings-list { display: grid; gap: 10px; margin-top: 14px; }
+.meaning-block { padding-top: 9px; border-top: 1px solid var(--line); }
+.part-of-speech { display: inline-block; margin-bottom: 4px; padding: 2px 6px; border-radius: 5px; color: var(--accent-deep); background: rgba(243,215,164,.55); font-size: 10px; font-weight: 700; }
+.definition-row { display: grid; grid-template-columns: 16px 1fr; gap: 5px; margin: 3px 0; font-size: 12px; }
+.definition-index { color: var(--accent); font-family: Georgia, serif; }
+.example { margin: 4px 0 0 21px; color: var(--muted); font: italic 11px/1.4 Georgia, serif; }
+.loading-card { display: flex; align-items: center; gap: 5px; min-height: 60px; padding: 15px; color: var(--muted); font-size: 11px; }
+.loading-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: pulse 1s infinite ease-in-out; }
+.loading-dot:nth-child(2) { animation-delay: .15s; }.loading-dot:nth-child(3) { animation-delay: .3s; }
+@keyframes pulse { 0%,100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+
+.history-section { margin-top: 22px; }
+.history-heading { justify-content: space-between; margin-bottom: 9px; }
+.history-list { display: grid; gap: 5px; }
+.history-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; width: 100%; border: 1px solid transparent; border-radius: 10px; padding: 8px 9px; text-align: left; color: var(--ink); background: rgba(255,253,249,.48); transition: border .2s, background .2s; }
+.history-item:hover, .history-item:focus-visible { border-color: var(--line); background: var(--white); outline: none; }
+.history-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 12px Georgia, "Microsoft YaHei", serif; }
+.history-translation { overflow: hidden; margin-top: 2px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.history-time { color: var(--muted); font-size: 10px; white-space: nowrap; }
+.empty-history { padding: 4px 0; color: var(--muted); font-size: 11px; }
+.toast { position: fixed; right: 18px; bottom: 15px; left: 18px; z-index: 2; padding: 10px 13px; border-radius: 11px; color: var(--white); background: rgba(44,41,37,.92); box-shadow: var(--shadow); font-size: 11px; opacity: 0; pointer-events: none; transform: translateY(8px); transition: opacity .2s, transform .2s; }
+.toast.is-visible { opacity: 1; transform: translateY(0); }
+.is-hidden { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

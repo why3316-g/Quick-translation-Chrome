@@ -1,0 +1,49 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createLocalStore } = require('../storage/local-store.js');
+
+function makeStorage() {
+  const data = {};
+  return {
+    data,
+    async get(key) {
+      if (typeof key === 'string') return { [key]: data[key] };
+      return Object.fromEntries(key.map((item) => [item, data[item]]));
+    },
+    async set(values) { Object.assign(data, values); }
+  };
+}
+
+test('stores API key and merges preferences', async () => {
+  const storage = makeStorage();
+  const store = createLocalStore(storage);
+  await store.setApiKey('  secret  ');
+  assert.equal(await store.getApiKey(), 'secret');
+  assert.deepEqual(await store.setPreferences({ direction: 'en-zh' }), {
+    direction: 'en-zh', lastInput: ''
+  });
+});
+
+test('deduplicates and limits history', async () => {
+  const storage = makeStorage();
+  const store = createLocalStore(storage);
+  await store.saveResult({ text: 'hello', direction: 'en-zh', translation: '你好' });
+  await store.saveResult({ text: 'hello', direction: 'en-zh', translation: '您好' });
+  assert.equal((await store.getHistory()).length, 1);
+  for (let i = 0; i < 35; i += 1) {
+    await store.saveResult({ text: `word-${i}`, direction: 'en-zh', translation: `词-${i}` });
+  }
+  assert.equal((await store.getHistory()).length, 30);
+});
+
+test('toggles favorites and expires stale cache', async () => {
+  const storage = makeStorage();
+  const store = createLocalStore(storage);
+  const result = { text: 'kind', direction: 'en-zh', translation: '友善的' };
+  assert.equal((await store.toggleFavorite(result)).active, true);
+  assert.equal((await store.toggleFavorite(result)).active, false);
+  await store.setCached('key', result);
+  assert.equal((await store.getCached('key')).translation, '友善的');
+  storage.data.kuaiyi_cache.key.savedAt = Date.now() - 25 * 60 * 60 * 1000;
+  assert.equal(await store.getCached('key'), null);
+});

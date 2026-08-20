@@ -25,7 +25,7 @@
 在项目目录执行：
 
 ```powershell
-node --test tests
+node --test tests\*.test.js
 node --check popup.js
 node --check background.js
 node --check api/google-translate.js

@@ -60,7 +60,7 @@
 
 - [ ] **Step 5: 运行纯函数测试**
 
-运行 `node --test tests`，预期所有测试通过。
+运行 `node --test tests\\*.test.js`，预期所有测试通过。
 
 ### Task 3: 封装 Google 翻译和词典 API
 
@@ -149,7 +149,7 @@
 
 - [ ] **Step 3: 执行项目级验证**
 
-运行 `node --test tests`、全部 `node --check`、JSON 解析和 `git status --short`；检查没有 API Key、node_modules、构建产物和临时文件。
+运行 `node --test tests\\*.test.js`、全部 `node --check`、JSON 解析和 `git status --short`；检查没有 API Key、node_modules、构建产物和临时文件。
 
 - [ ] **Step 4: 按核心回归流程手工检查**
 

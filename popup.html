@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>快译</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true"><span>K</span><span>译</span></div>
+        <div>
+          <div class="brand-name">快译</div>
+          <div class="brand-caption">A small bridge between languages</div>
+        </div>
+      </div>
+      <button id="settingsButton" class="icon-button" type="button" aria-label="打开设置" title="设置">⚙</button>
+    </header>
+
+    <section id="settingsPanel" class="settings-panel is-hidden" aria-labelledby="settingsTitle">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">LOCAL ONLY</p>
+          <h2 id="settingsTitle">翻译服务设置</h2>
+        </div>
+        <button id="closeSettingsButton" class="icon-button subtle" type="button" aria-label="关闭设置">×</button>
+      </div>
+      <label class="field-label" for="apiKeyInput">Google Cloud API Key</label>
+      <div class="secret-field">
+        <input id="apiKeyInput" type="password" autocomplete="off" placeholder="粘贴你的 API Key">
+        <button id="toggleKeyButton" class="mini-button" type="button">显示</button>
+      </div>
+      <p class="helper-copy">Key 只保存在本机。建议在 Google Cloud 中只启用 Cloud Translation API，并设置预算提醒。</p>
+      <button id="saveKeyButton" class="primary-button full-width" type="button">保存并测试</button>
+      <button id="clearKeyButton" class="text-button full-width" type="button">清除本机 Key</button>
+      <div id="settingsStatus" class="inline-status" aria-live="polite"></div>
+    </section>
+
+    <section class="direction-bar" aria-label="翻译方向">
+      <button class="direction-button is-active" type="button" data-direction="auto">自动识别</button>
+      <button class="direction-button" type="button" data-direction="en-zh">英 → 中</button>
+      <button class="direction-button" type="button" data-direction="zh-en">中 → 英</button>
+    </section>
+
+    <section class="input-card">
+      <div class="input-card-topline">
+        <span class="input-label">原文</span>
+        <span id="inputCounter" class="input-counter">0 / 5000</span>
+      </div>
+      <textarea id="sourceInput" rows="4" maxlength="5000" placeholder="输入单词或一小段话…"></textarea>
+      <div class="input-actions">
+        <span id="sourceHint" class="source-hint">选中网页文字后，点击插件图标会自动带入</span>
+        <button id="translateButton" class="primary-button" type="button">
+          <span>翻译</span><span class="button-arrow" aria-hidden="true">↗</span>
+        </button>
+      </div>
+    </section>
+
+    <div id="appStatus" class="app-status" role="status" aria-live="polite"></div>
+
+    <section id="resultSection" class="result-stack is-hidden" aria-live="polite">
+      <div class="result-card">
+        <div class="result-heading">
+          <div>
+            <p class="eyebrow">TRANSLATION</p>
+            <span id="detectedLanguage" class="language-label">英译中</span>
+          </div>
+          <span id="resultSavedLabel" class="saved-label"></span>
+        </div>
+        <div id="translationText" class="translation-text"></div>
+        <div class="result-toolbar">
+          <button id="speakTranslationButton" class="tool-button" type="button" aria-label="朗读译文">◖ <span>朗读</span></button>
+          <button id="copyButton" class="tool-button" type="button" aria-label="复制译文">▣ <span>复制</span></button>
+          <button id="swapButton" class="tool-button tool-button-accent" type="button" aria-label="交换原文和译文">⇄ <span>交换</span></button>
+          <button id="favoriteButton" class="tool-button favorite-button" type="button" aria-label="收藏结果">♡</button>
+        </div>
+      </div>
+
+      <div id="dictionaryCard" class="dictionary-card is-hidden">
+        <div class="dictionary-heading">
+          <div>
+            <p class="eyebrow">WORD NOTE</p>
+            <h2 id="dictionaryWord">kind</h2>
+          </div>
+          <button id="speakWordButton" class="audio-button" type="button" aria-label="播放单词发音">🔊</button>
+        </div>
+        <div id="phoneticText" class="phonetic-text"></div>
+        <div id="meaningsList" class="meanings-list"></div>
+      </div>
+    </section>
+
+    <section id="loadingSection" class="loading-card is-hidden" aria-label="正在翻译">
+      <span class="loading-dot"></span><span class="loading-dot"></span><span class="loading-dot"></span>
+      <span>正在找最合适的表达…</span>
+    </section>
+
+    <section class="history-section">
+      <div class="history-heading">
+        <div>
+          <p class="eyebrow">ON THIS DEVICE</p>
+          <h2>最近查过</h2>
+        </div>
+        <button id="clearHistoryButton" class="text-button" type="button">清空</button>
+      </div>
+      <div id="historyList" class="history-list"></div>
+      <div id="emptyHistory" class="empty-history">查过的词会留在这里，只有你能看到。</div>
+    </section>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </main>
+  <script src="shared/translation-utils.js"></script>
+  <script src="storage/local-store.js"></script>
+  <script src="api/google-translate.js"></script>
+  <script src="api/dictionary.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

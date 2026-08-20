@@ -1,0 +1,51 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createGoogleTranslator } = require('../api/google-translate.js');
+const { createDictionaryClient } = require('../api/dictionary.js');
+
+function response(body, status = 200) {
+  return { ok: status >= 200 && status < 300, status, async json() { return body; } };
+}
+
+test('translates with Google Cloud v2 and includes source when provided', async () => {
+  let request;
+  const translator = createGoogleTranslator({
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return response({ data: { translations: [{ translatedText: '你好', detectedSourceLanguage: 'en' }] } });
+    }
+  });
+  const result = await translator.translate({ text: 'hello', source: 'en', target: 'zh-CN', apiKey: 'local-key' });
+  assert.equal(result.translation, '你好');
+  assert.match(request.url, /translation\.googleapis\.com/);
+  assert.deepEqual(JSON.parse(request.options.body), { q: 'hello', target: 'zh-CN', format: 'text', source: 'en' });
+});
+
+test('maps Google errors to actionable codes', async () => {
+  const translator = createGoogleTranslator({ fetchImpl: async () => response({ error: { message: 'quota' } }, 429) });
+  await assert.rejects(() => translator.translate({ text: 'hello', target: 'zh-CN', apiKey: 'key' }), (error) => error.code === 'QUOTA');
+  await assert.rejects(() => translator.translate({ text: 'hello', target: 'zh-CN' }), (error) => error.code === 'MISSING_KEY');
+});
+
+test('normalizes dictionary phonetics, audio, meanings and examples', async () => {
+  let calledUrl = '';
+  const dictionary = createDictionaryClient({
+    fetchImpl: async (url) => {
+      calledUrl = url;
+      return response([{
+        word: 'kind', phonetic: '/kaɪnd/', phonetics: [{ text: '/kaɪnd/', audio: 'https://audio.test/kind.mp3' }],
+        meanings: [{ partOfSpeech: 'adjective', definitions: [{ definition: 'having a friendly nature', example: 'She is kind.' }] }]
+      }]);
+    }
+  });
+  const result = await dictionary.lookup('kind');
+  assert.match(calledUrl, /\/en\/kind$/);
+  assert.equal(result.phonetic, '/kaɪnd/');
+  assert.deepEqual(result.audioUrls, ['https://audio.test/kind.mp3']);
+  assert.equal(result.meanings[0].definitions[0].example, 'She is kind.');
+});
+
+test('treats missing dictionary words as an optional result', async () => {
+  const dictionary = createDictionaryClient({ fetchImpl: async () => response({}, 404) });
+  assert.equal(await dictionary.lookup('not-a-word'), null);
+});
