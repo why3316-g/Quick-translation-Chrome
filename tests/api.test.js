@@ -18,6 +18,8 @@ test('translates with Google Cloud v2 and includes source when provided', async 
   const result = await translator.translate({ text: 'hello', source: 'en', target: 'zh-CN', apiKey: 'local-key' });
   assert.equal(result.translation, '你好');
   assert.match(request.url, /translation\.googleapis\.com/);
+  assert.equal(request.url.includes('key='), false);
+  assert.equal(request.options.headers['x-goog-api-key'], 'local-key');
   assert.deepEqual(JSON.parse(request.options.body), { q: 'hello', target: 'zh-CN', format: 'text', source: 'en' });
 });
 

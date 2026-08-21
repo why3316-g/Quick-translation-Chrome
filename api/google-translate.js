@@ -21,7 +21,7 @@
   function createGoogleTranslator({ fetchImpl = fetch } = {}) {
     async function translate({ text, source, target, apiKey }) {
       if (!apiKey) throw makeError('还没有配置 Google API Key', 'MISSING_KEY');
-      const url = `https://translation.googleapis.com/language/translate/v2?key=${encodeURIComponent(apiKey)}`;
+      const url = 'https://translation.googleapis.com/language/translate/v2';
       const payload = { q: text, target, format: 'text' };
       if (source) payload.source = source;
 
@@ -29,7 +29,10 @@
       try {
         response = await fetchImpl(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
           body: JSON.stringify(payload)
         });
       } catch (error) {

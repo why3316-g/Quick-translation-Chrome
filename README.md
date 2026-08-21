@@ -42,6 +42,14 @@
 
 Google Cloud Translation 当前每月前 500,000 个字符免费；超出后按官方价格计费。即便只用免费额度，Google Cloud Translation 仍要求项目绑定有效结算账户。请以 [Google 官方价格说明](https://cloud.google.com/products/translate/pricing) 和 [官方配置说明](https://docs.cloud.google.com/translate/docs/setup) 为准。
 
+### API Key 安全边界
+
+- Key 不在 `manifest.json`、JavaScript、README 或 Git 历史中；项目也配置了 `.gitignore`，避免以后误提交本地密钥文件。
+- Key 存在 Chrome 当前用户的 `chrome.storage.local` 中，不会通过 Git 或 `storage.sync` 上传。
+- 翻译请求使用 `x-goog-api-key` 请求头，不把 Key 放在 URL 查询参数中。
+- 这是个人自用插件，不是适合公开分发的密钥方案；本机扩展代码和浏览器调试工具仍可能读取 Key。
+- 建议把 Key 限制为仅能调用 Cloud Translation API，并设置每日配额。预算提醒只是提醒，不会自动阻止超额使用；如果怀疑 Key 泄露，应立即删除/轮换 Key。
+
 ## 隐私与权限
 
 插件只申请以下权限：
