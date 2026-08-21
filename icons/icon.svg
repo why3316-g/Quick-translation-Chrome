@@ -4,9 +4,6 @@
       <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#8f3b2a" flood-opacity=".28"/>
     </filter>
   </defs>
-  <rect x="13" y="8" width="101" height="98" rx="29" fill="#d65a3a" filter="url(#shadow)"/>
-  <path d="M31 29h13v23l18-23h16L57 57l22 33H63L47 65l-3 4v21H31V29Z" fill="#fff8ee" opacity=".98"/>
-  <path d="M74 61h24v29H74z" fill="#f3d7a4" opacity=".95"/>
-  <text x="78" y="83" fill="#a84c35" font-family="Microsoft YaHei, sans-serif" font-size="20" font-weight="700">译</text>
-  <path d="M83 97h15" stroke="#fff8ee" stroke-linecap="round" stroke-width="3" opacity=".85"/>
+  <rect x="8" y="6" width="112" height="112" rx="32" fill="#d65a3a" filter="url(#shadow)"/>
+  <text x="64" y="91" text-anchor="middle" fill="#fff8ee" font-family="Microsoft YaHei, sans-serif" font-size="78" font-weight="700">译</text>
 </svg>
