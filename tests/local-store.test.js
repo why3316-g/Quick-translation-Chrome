@@ -47,3 +47,13 @@ test('toggles favorites and expires stale cache', async () => {
   storage.data.kuaiyi_cache.key.savedAt = Date.now() - 25 * 60 * 60 * 1000;
   assert.equal(await store.getCached('key'), null);
 });
+
+test('clears favorites without touching history', async () => {
+  const storage = makeStorage();
+  const store = createLocalStore(storage);
+  await store.toggleFavorite({ text: 'kind', direction: 'en-zh', translation: '友善的' });
+  await store.saveResult({ text: 'hello', direction: 'en-zh', translation: '你好' });
+  await store.clearFavorites();
+  assert.deepEqual(await store.getFavorites(), []);
+  assert.equal((await store.getHistory()).length, 1);
+});

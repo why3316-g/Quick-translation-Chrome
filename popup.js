@@ -30,6 +30,14 @@ const elements = {
   meaningsList: document.getElementById('meaningsList'),
   historyList: document.getElementById('historyList'),
   emptyHistory: document.getElementById('emptyHistory'),
+  historyCount: document.getElementById('historyCount'),
+  favoritesList: document.getElementById('favoritesList'),
+  emptyFavorites: document.getElementById('emptyFavorites'),
+  favoriteCount: document.getElementById('favoriteCount'),
+  historyTab: document.getElementById('historyTab'),
+  favoritesTab: document.getElementById('favoritesTab'),
+  historyView: document.getElementById('historyView'),
+  favoritesView: document.getElementById('favoritesView'),
   toast: document.getElementById('toast'),
   settingsPanel: document.getElementById('settingsPanel'),
   settingsButton: document.getElementById('settingsButton'),
@@ -44,7 +52,8 @@ const elements = {
   favoriteButton: document.getElementById('favoriteButton'),
   speakWordButton: document.getElementById('speakWordButton'),
   speakTranslationButton: document.getElementById('speakTranslationButton'),
-  clearHistoryButton: document.getElementById('clearHistoryButton')
+  clearHistoryButton: document.getElementById('clearHistoryButton'),
+  clearFavoritesButton: document.getElementById('clearFavoritesButton')
 };
 
 document.addEventListener('DOMContentLoaded', initialize);
@@ -57,6 +66,7 @@ async function initialize() {
   elements.sourceInput.value = preferences.lastInput || '';
   updateInputCounter();
   await renderHistory();
+  await renderFavorites();
 
   const selectedText = await readSelectedText();
   if (selectedText) {
@@ -97,6 +107,9 @@ function bindEvents() {
   elements.speakWordButton.addEventListener('click', () => playWordAudio(state.latestDictionary));
   elements.speakTranslationButton.addEventListener('click', () => speak(state.latestResult?.translation || ''));
   elements.clearHistoryButton.addEventListener('click', clearHistory);
+  elements.clearFavoritesButton.addEventListener('click', clearFavorites);
+  elements.historyTab.addEventListener('click', () => setLibraryView('history'));
+  elements.favoritesTab.addEventListener('click', () => setLibraryView('favorites'));
 }
 
 async function readSelectedText() {
@@ -202,8 +215,9 @@ function displayResult(result, fromCache) {
   elements.detectedLanguage.textContent = result.direction === 'zh-en' ? '中译英' : '英译中';
   elements.resultSavedLabel.textContent = fromCache ? '来自本地缓存' : '已保存到本机';
   elements.favoriteButton.classList.remove('is-active');
-  elements.favoriteButton.textContent = '♡';
+  elements.favoriteButton.textContent = '♡ 收藏';
   renderDictionary(result.dictionary);
+  syncFavoriteButton(result);
 }
 
 function renderDictionary(dictionary) {
@@ -245,6 +259,7 @@ function renderDictionary(dictionary) {
 
 async function renderHistory() {
   const history = await store.getHistory();
+  elements.historyCount.textContent = history.length;
   elements.historyList.replaceChildren();
   elements.emptyHistory.classList.toggle('is-hidden', history.length > 0);
   history.slice(0, 8).forEach((item) => {
@@ -273,13 +288,89 @@ async function renderHistory() {
   });
 }
 
+async function renderFavorites() {
+  const favorites = await store.getFavorites();
+  elements.favoriteCount.textContent = favorites.length;
+  elements.favoritesList.replaceChildren();
+  elements.emptyFavorites.classList.toggle('is-hidden', favorites.length > 0);
+  favorites.slice(0, 100).forEach((item) => {
+    const row = document.createElement('div');
+    row.className = 'favorite-item';
+
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'favorite-main';
+    const source = document.createElement('span');
+    source.className = 'history-source';
+    source.textContent = item.text;
+    const translation = document.createElement('span');
+    translation.className = 'history-translation';
+    translation.textContent = item.translation;
+    main.append(source, translation);
+    main.addEventListener('click', () => openSavedResult(item));
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'favorite-remove';
+    remove.setAttribute('aria-label', `取消收藏 ${item.text}`);
+    remove.title = '取消收藏';
+    remove.textContent = '×';
+    remove.addEventListener('click', async () => {
+      await store.toggleFavorite(item);
+      if (isSameResult(state.latestResult, item)) {
+        state.favoriteActive = false;
+        updateFavoriteButton(false);
+      }
+      await renderFavorites();
+      showToast('已取消收藏');
+    });
+
+    row.append(main, remove);
+    elements.favoritesList.appendChild(row);
+  });
+}
+
 async function toggleFavorite() {
   if (!state.latestResult) return;
   const outcome = await store.toggleFavorite(state.latestResult);
   state.favoriteActive = outcome.active;
-  elements.favoriteButton.classList.toggle('is-active', outcome.active);
-  elements.favoriteButton.textContent = outcome.active ? '♥' : '♡';
+  updateFavoriteButton(outcome.active);
+  await renderFavorites();
   showToast(outcome.active ? '已加入收藏' : '已取消收藏');
+}
+
+async function syncFavoriteButton(result) {
+  const favorites = await store.getFavorites();
+  if (!isSameResult(state.latestResult, result)) return;
+  state.favoriteActive = favorites.some((item) => isSameResult(item, result));
+  updateFavoriteButton(state.favoriteActive);
+}
+
+function updateFavoriteButton(active) {
+  elements.favoriteButton.classList.toggle('is-active', active);
+  elements.favoriteButton.textContent = active ? '♥ 已收藏' : '♡ 收藏';
+}
+
+function isSameResult(left, right) {
+  return Boolean(left && right && left.text === right.text && left.direction === right.direction);
+}
+
+function setLibraryView(view) {
+  const favorites = view === 'favorites';
+  elements.historyView.classList.toggle('is-hidden', favorites);
+  elements.favoritesView.classList.toggle('is-hidden', !favorites);
+  elements.historyTab.classList.toggle('is-active', !favorites);
+  elements.favoritesTab.classList.toggle('is-active', favorites);
+  elements.historyTab.setAttribute('aria-selected', String(!favorites));
+  elements.favoritesTab.setAttribute('aria-selected', String(favorites));
+}
+
+function openSavedResult(item) {
+  elements.sourceInput.value = item.text;
+  setDirection(item.direction);
+  updateInputCounter();
+  displayResult(item, true);
+  setStatus('已从收藏打开 · 不会重复消耗翻译额度', 'success');
 }
 
 async function swapAndTranslate() {
@@ -396,6 +487,17 @@ async function clearHistory() {
   await store.clearHistory();
   await renderHistory();
   showToast('历史记录已清空');
+}
+
+async function clearFavorites() {
+  const favorites = await store.getFavorites();
+  if (!favorites.length) return showToast('收藏夹已经是空的');
+  if (!window.confirm('清空这台电脑上的全部收藏？')) return;
+  await store.clearFavorites();
+  state.favoriteActive = false;
+  updateFavoriteButton(false);
+  await renderFavorites();
+  showToast('收藏已清空');
 }
 
 function makeUiError(message, code) {

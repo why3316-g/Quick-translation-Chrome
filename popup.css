@@ -95,7 +95,8 @@ button { cursor: pointer; }
 .tool-button { padding: 4px 5px; font-size: 11px; }
 .tool-button:hover, .tool-button:focus-visible { color: var(--accent); outline: none; }
 .tool-button-accent { margin-left: auto; color: var(--accent); }
-.favorite-button { width: 28px; font-size: 20px; line-height: 16px; }
+.favorite-button { min-width: 28px; font-size: 18px; line-height: 16px; white-space: nowrap; }
+.favorite-button span { margin-left: 2px; font-size: 11px; vertical-align: 2px; }
 .favorite-button.is-active { color: var(--accent); }
 .dictionary-card { background: #fffaf2; }
 .dictionary-heading h2 { margin: 0; font: 700 23px/1 Georgia, serif; }
@@ -113,7 +114,15 @@ button { cursor: pointer; }
 .loading-dot:nth-child(2) { animation-delay: .15s; }.loading-dot:nth-child(3) { animation-delay: .3s; }
 @keyframes pulse { 0%,100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
 
-.history-section { margin-top: 22px; }
+.library-section { margin-top: 22px; }
+.library-tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.library-tab { position: relative; border: 0; padding: 0 5px 9px; color: var(--muted); background: transparent; font-size: 12px; font-weight: 700; }
+.library-tab + .library-tab { margin-left: 8px; }
+.library-tab::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; border-radius: 2px; background: transparent; content: ""; }
+.library-tab:hover, .library-tab:focus-visible { color: var(--ink); outline: none; }
+.library-tab.is-active { color: var(--ink); }
+.library-tab.is-active::after { background: var(--accent); }
+.library-count { display: inline-grid; min-width: 17px; height: 17px; margin-left: 3px; padding: 0 4px; place-items: center; border-radius: 9px; color: var(--accent-deep); background: rgba(243,215,164,.6); font-size: 10px; }
 .history-heading { justify-content: space-between; margin-bottom: 9px; }
 .history-list { display: grid; gap: 5px; }
 .history-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; width: 100%; border: 1px solid transparent; border-radius: 10px; padding: 8px 9px; text-align: left; color: var(--ink); background: rgba(255,253,249,.48); transition: border .2s, background .2s; }
@@ -122,6 +131,12 @@ button { cursor: pointer; }
 .history-translation { overflow: hidden; margin-top: 2px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .history-time { color: var(--muted); font-size: 10px; white-space: nowrap; }
 .empty-history { padding: 4px 0; color: var(--muted); font-size: 11px; }
+.favorite-item { display: grid; grid-template-columns: 1fr auto; gap: 4px; align-items: stretch; border: 1px solid transparent; border-radius: 10px; background: rgba(255,253,249,.48); transition: border .2s, background .2s; }
+.favorite-item:hover { border-color: var(--line); background: var(--white); }
+.favorite-main { min-width: 0; border: 0; padding: 8px 9px; text-align: left; color: var(--ink); background: transparent; }
+.favorite-main:focus-visible { outline: 2px solid rgba(214,90,58,.35); outline-offset: -2px; }
+.favorite-remove { width: 30px; border: 0; color: var(--muted); background: transparent; font-size: 16px; }
+.favorite-remove:hover, .favorite-remove:focus-visible { color: var(--accent); outline: none; }
 .toast { position: fixed; right: 18px; bottom: 15px; left: 18px; z-index: 2; padding: 10px 13px; border-radius: 11px; color: var(--white); background: rgba(44,41,37,.92); box-shadow: var(--shadow); font-size: 11px; opacity: 0; pointer-events: none; transform: translateY(8px); transition: opacity .2s, transform .2s; }
 .toast.is-visible { opacity: 1; transform: translateY(0); }
 .is-hidden { display: none !important; }

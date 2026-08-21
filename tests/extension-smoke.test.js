@@ -29,7 +29,8 @@ test('popup references every script and required interaction element', () => {
   scriptRefs.forEach((ref) => assert.match(html, new RegExp(`src="${ref.replaceAll('/', '\\/')}"`)));
   [
     'sourceInput', 'translateButton', 'settingsPanel', 'apiKeyInput', 'saveKeyButton',
-    'translationText', 'dictionaryCard', 'historyList', 'copyButton', 'swapButton'
+    'translationText', 'dictionaryCard', 'historyList', 'favoritesList', 'historyTab',
+    'favoritesTab', 'copyButton', 'swapButton', 'favoriteButton'
   ].forEach((id) => assert.match(html, new RegExp(`id="${id}"`)));
 });
 

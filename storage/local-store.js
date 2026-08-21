@@ -94,6 +94,10 @@
       await storageArea.set({ [KEYS.history]: [] });
     }
 
+    async function clearFavorites() {
+      await storageArea.set({ [KEYS.favorites]: [] });
+    }
+
     return {
       getApiKey,
       setApiKey,
@@ -105,7 +109,8 @@
       toggleFavorite,
       getCached,
       setCached,
-      clearHistory
+      clearHistory,
+      clearFavorites
     };
   }
 
