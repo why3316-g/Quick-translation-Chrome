@@ -100,7 +100,9 @@ button { cursor: pointer; }
 .favorite-button.is-active { color: var(--accent); }
 .dictionary-card { background: #fffaf2; }
 .dictionary-heading h2 { margin: 0; font: 700 23px/1 Georgia, serif; }
-.audio-button { width: 32px; height: 32px; border-radius: 50%; background: var(--honey); font-size: 14px; }
+.pronunciation-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; max-width: 170px; }
+.audio-button { min-height: 30px; border-radius: 16px; padding: 0 9px; background: var(--honey); font-size: 11px; }
+.pronunciation-button { white-space: nowrap; }
 .audio-button:hover, .audio-button:focus-visible { background: #ecc886; outline: none; transform: scale(1.04); }
 .phonetic-text { margin-top: 5px; color: var(--muted); font: 14px/1.2 Georgia, serif; }
 .meanings-list { display: grid; gap: 10px; margin-top: 14px; }
@@ -109,6 +111,7 @@ button { cursor: pointer; }
 .definition-row { display: grid; grid-template-columns: 16px 1fr; gap: 5px; margin: 3px 0; font-size: 12px; }
 .definition-index { color: var(--accent); font-family: Georgia, serif; }
 .example { margin: 4px 0 0 21px; color: var(--muted); font: italic 11px/1.4 Georgia, serif; }
+.keyword-highlight { color: #d94a4a; background: transparent; font-weight: 700; }
 .example-translation { color: #6f6257; font-family: "Microsoft YaHei", sans-serif; font-style: normal; }
 .loading-card { display: flex; align-items: center; gap: 5px; min-height: 60px; padding: 15px; color: var(--muted); font-size: 11px; }
 .loading-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: pulse 1s infinite ease-in-out; }

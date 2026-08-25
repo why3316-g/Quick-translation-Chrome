@@ -10,9 +10,25 @@
     return error;
   }
 
+  function detectAudioRegion(url) {
+    if (/(?:^|[_-])(?:gb|uk)(?:[_\-.]|$)/i.test(url)) return 'en-GB';
+    if (/(?:^|[_-])us(?:[_\-.]|$)/i.test(url)) return 'en-US';
+    return null;
+  }
+
   function normalizeEntry(entry) {
     const phonetics = Array.isArray(entry.phonetics) ? entry.phonetics : [];
-    const audioUrls = [...new Set(phonetics.map((item) => item.audio).filter(Boolean))];
+    const audioVariants = [...new Map(phonetics
+      .filter((item) => item.audio)
+      .map((item) => [item.audio, {
+        url: item.audio,
+        region: detectAudioRegion(item.audio),
+        phonetic: item.text || ''
+      }])).values()];
+    const audioUrls = audioVariants.map((variant) => variant.url);
+    const phoneticVariants = phonetics
+      .filter((item) => item.text)
+      .map((item) => ({ text: item.text, region: detectAudioRegion(item.audio || '') }));
     const phonetic = entry.phonetic || phonetics.map((item) => item.text).find(Boolean) || '';
     const meanings = (entry.meanings || []).map((meaning) => ({
       partOfSpeech: meaning.partOfSpeech || '',
@@ -21,7 +37,7 @@
         example: definition.example || ''
       })).filter((definition) => definition.definition)
     })).filter((meaning) => meaning.definitions.length > 0);
-    return { word: entry.word || '', phonetic, audioUrls, meanings };
+    return { word: entry.word || '', phonetic, audioUrls, audioVariants, phoneticVariants, meanings };
   }
 
   function createDictionaryClient({ fetchImpl = fetch } = {}) {
@@ -44,5 +60,5 @@
     return { lookup };
   }
 
-  return { createDictionaryClient, normalizeEntry };
+  return { createDictionaryClient, normalizeEntry, detectAudioRegion };
 });

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createGoogleTranslator } = require('../api/google-translate.js');
-const { createDictionaryClient } = require('../api/dictionary.js');
+const { createDictionaryClient, detectAudioRegion } = require('../api/dictionary.js');
 
 function response(body, status = 200) {
   return { ok: status >= 200 && status < 300, status, async json() { return body; } };
@@ -53,7 +53,7 @@ test('normalizes dictionary phonetics, audio, meanings and examples', async () =
     fetchImpl: async (url) => {
       calledUrl = url;
       return response([{
-        word: 'kind', phonetic: '/kaɪnd/', phonetics: [{ text: '/kaɪnd/', audio: 'https://audio.test/kind.mp3' }],
+        word: 'kind', phonetic: '/kaɪnd/', phonetics: [{ text: '/kaɪnd/', audio: 'https://audio.test/kind--_gb_1.mp3' }, { audio: 'https://audio.test/kind--_us_1.mp3' }],
         meanings: [{ partOfSpeech: 'adjective', definitions: [{ definition: 'having a friendly nature', example: 'She is kind.' }] }]
       }]);
     }
@@ -61,8 +61,15 @@ test('normalizes dictionary phonetics, audio, meanings and examples', async () =
   const result = await dictionary.lookup('kind');
   assert.match(calledUrl, /\/en\/kind$/);
   assert.equal(result.phonetic, '/kaɪnd/');
-  assert.deepEqual(result.audioUrls, ['https://audio.test/kind.mp3']);
+  assert.deepEqual(result.audioUrls, ['https://audio.test/kind--_gb_1.mp3', 'https://audio.test/kind--_us_1.mp3']);
+  assert.deepEqual(result.audioVariants.map((item) => item.region), ['en-GB', 'en-US']);
   assert.equal(result.meanings[0].definitions[0].example, 'She is kind.');
+});
+
+test('detects pronunciation regions without guessing unknown audio', () => {
+  assert.equal(detectAudioRegion('https://audio.test/word--_gb_1.mp3'), 'en-GB');
+  assert.equal(detectAudioRegion('https://audio.test/word--_us_1.mp3'), 'en-US');
+  assert.equal(detectAudioRegion('https://audio.test/word.mp3'), null);
 });
 
 test('treats missing dictionary words as an optional result', async () => {

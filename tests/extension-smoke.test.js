@@ -30,7 +30,7 @@ test('popup references every script and required interaction element', () => {
   [
     'sourceInput', 'translateButton', 'settingsPanel', 'apiKeyInput', 'saveKeyButton',
     'translationText', 'dictionaryCard', 'historyList', 'favoritesList', 'historyTab',
-    'favoritesTab', 'copyButton', 'swapButton', 'favoriteButton'
+    'favoritesTab', 'copyButton', 'swapButton', 'favoriteButton', 'pronunciationButtons'
   ].forEach((id) => assert.match(html, new RegExp(`id="${id}"`)));
 });
 
