@@ -1,4 +1,4 @@
-const { validateInput, getLanguagePair, isEnglishWord, makeCacheKey, formatRelativeTime } = KuaiyiUtils;
+const { validateInput, getLanguagePair, isEnglishWord, makeCacheKey, formatRelativeTime, formatPartOfSpeech } = KuaiyiUtils;
 const store = KuaiyiStore.createLocalStore(chrome.storage.local);
 const translator = KuaiyiGoogleTranslate.createGoogleTranslator();
 const dictionaryClient = KuaiyiDictionary.createDictionaryClient();
@@ -160,7 +160,9 @@ async function submitTranslation() {
     const cached = await store.getCached(cacheKey);
     if (cached) {
       if (requestId !== state.requestId) return;
-      displayResult(cached, true);
+      const preparedCached = await prepareResultForDisplay(cached, pair);
+      if (preparedCached !== cached) await store.setCached(cacheKey, preparedCached);
+      displayResult(preparedCached, true);
       setLoading(false);
       await store.setPreferences({ lastInput: text });
       return;
@@ -179,8 +181,18 @@ async function submitTranslation() {
       apiKey
     });
     let dictionary = null;
-    if (pair.source === 'en' && pair.target === 'zh-CN' && isEnglishWord(text)) {
-      try { dictionary = await dictionaryClient.lookup(text); } catch (error) { console.debug('词典查询失败', error); }
+    const dictionaryWord = pair.direction === 'en-zh' && isEnglishWord(text)
+      ? text
+      : pair.direction === 'zh-en' && isEnglishWord(translation.translation)
+        ? translation.translation
+        : '';
+    if (dictionaryWord) {
+      try {
+        dictionary = await dictionaryClient.lookup(dictionaryWord);
+        if (dictionary) dictionary = await localizeDictionary(dictionary, pair.direction, apiKey);
+      } catch (error) {
+        console.debug('词典查询失败', error);
+      }
     }
     const result = {
       text,
@@ -204,6 +216,60 @@ async function submitTranslation() {
   } finally {
     if (requestId === state.requestId) setLoading(false);
   }
+}
+
+async function prepareResultForDisplay(result, pair) {
+  const existingDictionary = result.dictionary;
+  const dictionaryWord = existingDictionary?.word || (pair.direction === 'zh-en' && isEnglishWord(result.translation) ? result.translation : '');
+  if (!dictionaryWord) return result;
+  const alreadyPrepared = existingDictionary?.detailDirection === pair.direction && (
+    pair.direction === 'zh-en' || existingDictionary.meanings?.some((meaning) => meaning.definitions?.some((definition) => definition.definitionTranslation !== undefined))
+  );
+  if (alreadyPrepared) return result;
+  const apiKey = await store.getApiKey();
+  if (!apiKey) return result;
+  try {
+    const dictionary = existingDictionary || await dictionaryClient.lookup(dictionaryWord);
+    if (!dictionary) return result;
+    return { ...result, dictionary: await localizeDictionary(dictionary, pair.direction, apiKey) };
+  } catch (error) {
+    console.debug('补充详细释义失败', error);
+    return result;
+  }
+}
+
+async function localizeDictionary(dictionary, direction, apiKey) {
+  const requests = [];
+  dictionary.meanings.forEach((meaning, meaningIndex) => {
+    meaning.definitions.forEach((definition, definitionIndex) => {
+      if (direction === 'en-zh') {
+        requests.push({ meaningIndex, definitionIndex, field: 'definitionTranslation', text: definition.definition });
+      }
+      if (definition.example) {
+        requests.push({ meaningIndex, definitionIndex, field: 'exampleTranslation', text: definition.example });
+      }
+    });
+  });
+  if (requests.length === 0) return { ...dictionary, detailDirection: direction };
+
+  const uniqueTexts = [...new Set(requests.map((request) => request.text))];
+  const translated = await translator.translateBatch({
+    texts: uniqueTexts,
+    source: 'en',
+    target: 'zh-CN',
+    apiKey
+  });
+  const translatedByText = new Map(translated.map((item) => [item.text, item.translation]));
+  const meanings = dictionary.meanings.map((meaning, meaningIndex) => ({
+    ...meaning,
+    definitions: meaning.definitions.map((definition, definitionIndex) => {
+      const additions = {};
+      requests.filter((request) => request.meaningIndex === meaningIndex && request.definitionIndex === definitionIndex)
+        .forEach((request) => { additions[request.field] = translatedByText.get(request.text) || ''; });
+      return { ...definition, ...additions };
+    })
+  }));
+  return { ...dictionary, meanings, detailDirection: direction };
 }
 
 function displayResult(result, fromCache) {
@@ -234,7 +300,8 @@ function renderDictionary(dictionary) {
     block.className = 'meaning-block';
     const part = document.createElement('span');
     part.className = 'part-of-speech';
-    part.textContent = meaning.partOfSpeech || '解释';
+    const detailDirection = dictionary.detailDirection || 'en-zh';
+    part.textContent = formatPartOfSpeech(meaning.partOfSpeech, detailDirection);
     block.appendChild(part);
     meaning.definitions.slice(0, 4).forEach((definition, index) => {
       const row = document.createElement('div');
@@ -243,14 +310,26 @@ function renderDictionary(dictionary) {
       number.className = 'definition-index';
       number.textContent = `${index + 1}.`;
       const content = document.createElement('span');
-      content.textContent = definition.definition;
+      content.textContent = detailDirection === 'en-zh'
+        ? (definition.definitionTranslation || '中文释义暂时无法获取')
+        : definition.definition;
       row.append(number, content);
       block.appendChild(row);
       if (definition.example) {
-        const example = document.createElement('p');
-        example.className = 'example';
-        example.textContent = `“${definition.example}”`;
-        block.appendChild(example);
+        const primaryExample = detailDirection === 'en-zh'
+          ? definition.example
+          : (definition.exampleTranslation || '中文例句暂时无法获取');
+        const primary = document.createElement('p');
+        primary.className = 'example';
+        primary.textContent = detailDirection === 'en-zh' ? `“${primaryExample}”` : `中文：${primaryExample}`;
+        block.appendChild(primary);
+
+        const secondary = document.createElement('p');
+        secondary.className = 'example example-translation';
+        secondary.textContent = detailDirection === 'en-zh'
+          ? `中文：${definition.exampleTranslation || '翻译暂时无法获取'}`
+          : `“${definition.example}”`;
+        block.appendChild(secondary);
       }
     });
     elements.meaningsList.appendChild(block);

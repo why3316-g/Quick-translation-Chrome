@@ -55,6 +55,46 @@
     return new Date(timestamp).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
   }
 
+  const PART_OF_SPEECH_ZH = {
+    noun: '名词',
+    verb: '动词',
+    adjective: '形容词',
+    adverb: '副词',
+    pronoun: '代词',
+    preposition: '介词',
+    conjunction: '连词',
+    interjection: '感叹词',
+    article: '冠词',
+    determiner: '限定词',
+    auxiliary: '助动词',
+    modal: '情态动词',
+    'phrasal verb': '短语动词',
+    idiom: '习语'
+  };
+
+  const PART_OF_SPEECH_EN = {
+    noun: 'n.',
+    verb: 'v.',
+    adjective: 'adj.',
+    adverb: 'adv.',
+    pronoun: 'pron.',
+    preposition: 'prep.',
+    conjunction: 'conj.',
+    interjection: 'interj.',
+    article: 'article',
+    determiner: 'det.',
+    auxiliary: 'aux.',
+    modal: 'modal v.',
+    'phrasal verb': 'phr. v.',
+    idiom: 'idiom'
+  };
+
+  function formatPartOfSpeech(value, direction) {
+    const key = String(value || '').trim().toLowerCase();
+    if (direction === 'en-zh') return PART_OF_SPEECH_ZH[key] || value || '解释';
+    return PART_OF_SPEECH_EN[key] || value || 'meaning';
+  }
+
   return {
     MAX_INPUT_LENGTH,
     normalizeWhitespace,
@@ -64,6 +104,7 @@
     validateInput,
     isEnglishWord,
     makeCacheKey,
-    formatRelativeTime
+    formatRelativeTime,
+    formatPartOfSpeech
   };
 });

@@ -29,6 +29,24 @@ test('maps Google errors to actionable codes', async () => {
   await assert.rejects(() => translator.translate({ text: 'hello', target: 'zh-CN' }), (error) => error.code === 'MISSING_KEY');
 });
 
+test('translates a batch of detail strings in one request', async () => {
+  let payload;
+  const translator = createGoogleTranslator({
+    fetchImpl: async (url, options) => {
+      payload = JSON.parse(options.body);
+      return response({ data: { translations: [
+        { translatedText: '公司' },
+        { translatedText: '她很友善。' }
+      ] } });
+    }
+  });
+  const result = await translator.translateBatch({
+    texts: ['a company', 'She is kind.'], source: 'en', target: 'zh-CN', apiKey: 'local-key'
+  });
+  assert.deepEqual(payload.q, ['a company', 'She is kind.']);
+  assert.deepEqual(result.map((item) => item.translation), ['公司', '她很友善。']);
+});
+
 test('normalizes dictionary phonetics, audio, meanings and examples', async () => {
   let calledUrl = '';
   const dictionary = createDictionaryClient({

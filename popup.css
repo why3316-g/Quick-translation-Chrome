@@ -109,6 +109,7 @@ button { cursor: pointer; }
 .definition-row { display: grid; grid-template-columns: 16px 1fr; gap: 5px; margin: 3px 0; font-size: 12px; }
 .definition-index { color: var(--accent); font-family: Georgia, serif; }
 .example { margin: 4px 0 0 21px; color: var(--muted); font: italic 11px/1.4 Georgia, serif; }
+.example-translation { color: #6f6257; font-family: "Microsoft YaHei", sans-serif; font-style: normal; }
 .loading-card { display: flex; align-items: center; gap: 5px; min-height: 60px; padding: 15px; color: var(--muted); font-size: 11px; }
 .loading-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: pulse 1s infinite ease-in-out; }
 .loading-dot:nth-child(2) { animation-delay: .15s; }.loading-dot:nth-child(3) { animation-delay: .3s; }

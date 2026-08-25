@@ -32,3 +32,10 @@ test('creates stable cache keys and readable relative times', () => {
   assert.equal(utils.formatRelativeTime(Date.now() - 30 * 1000), '刚刚');
   assert.equal(utils.formatRelativeTime(Date.now() - 3 * 60 * 1000), '3 分钟前');
 });
+
+test('formats parts of speech for both translation directions', () => {
+  assert.equal(utils.formatPartOfSpeech('noun', 'en-zh'), '名词');
+  assert.equal(utils.formatPartOfSpeech('verb', 'en-zh'), '动词');
+  assert.equal(utils.formatPartOfSpeech('adjective', 'zh-en'), 'adj.');
+  assert.equal(utils.formatPartOfSpeech('unknown', 'en-zh'), 'unknown');
+});
