@@ -468,6 +468,7 @@ async function renderHistory() {
     button.type = 'button';
     button.className = 'history-item';
     const copy = document.createElement('span');
+    copy.className = 'history-copy';
     const source = document.createElement('span');
     source.className = 'history-source';
     source.textContent = item.text;

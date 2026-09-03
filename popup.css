@@ -128,9 +128,10 @@ button { cursor: pointer; }
 .library-tab.is-active::after { background: var(--accent); }
 .library-count { display: inline-grid; min-width: 17px; height: 17px; margin-left: 3px; padding: 0 4px; place-items: center; border-radius: 9px; color: var(--accent-deep); background: rgba(243,215,164,.6); font-size: 10px; }
 .history-heading { justify-content: space-between; margin-bottom: 9px; }
-.history-list { display: grid; gap: 5px; }
-.history-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; width: 100%; border: 1px solid transparent; border-radius: 10px; padding: 8px 9px; text-align: left; color: var(--ink); background: rgba(255,253,249,.48); transition: border .2s, background .2s; }
+.history-list { display: grid; gap: 5px; min-width: 0; }
+.history-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-width: 0; border: 1px solid transparent; border-radius: 10px; padding: 8px 9px; text-align: left; color: var(--ink); background: rgba(255,253,249,.48); transition: border .2s, background .2s; }
 .history-item:hover, .history-item:focus-visible { border-color: var(--line); background: var(--white); outline: none; }
+.history-copy { min-width: 0; overflow: hidden; }
 .history-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 12px Georgia, "Microsoft YaHei", serif; }
 .history-translation { overflow: hidden; margin-top: 2px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .history-time { color: var(--muted); font-size: 10px; white-space: nowrap; }
