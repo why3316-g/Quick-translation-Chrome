@@ -9,6 +9,7 @@ const { chromium } = require('playwright');
 (async () => {
   const browser = await chromium.launch({
     headless: true,
+    args: ['--allow-file-access-from-files'],
     ...(process.env.CHROME_TEST_EXECUTABLE ? { executablePath: process.env.CHROME_TEST_EXECUTABLE } : {})
   });
   try {
@@ -19,7 +20,7 @@ const { chromium } = require('playwright');
           async get(key) { return { [key]: JSON.parse(localStorage.getItem(key) || 'null') ?? undefined }; },
           async set(values) { for (const [key, value] of Object.entries(values)) localStorage.setItem(key, JSON.stringify(value)); }
         } },
-        runtime: { getManifest: () => ({ version: 'browser-validation' }) },
+        runtime: { getManifest: () => ({ version: 'browser-validation' }), getURL: (resource) => new URL(resource, location.href).href },
         tabs: { query: async () => [] }
       } });
     });

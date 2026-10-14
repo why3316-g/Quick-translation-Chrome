@@ -1,0 +1,35 @@
+{
+  "repository": "https://github.com/open-dict-data/ipa-dict",
+  "license": "MIT",
+  "downloadedAt": "2026-10-14T06:10:01.706Z",
+  "sources": [
+    {
+      "file": "en_US.txt",
+      "url": "https://raw.githubusercontent.com/open-dict-data/ipa-dict/master/data/en_US.txt",
+      "sha256": "2af6f154a5c363275f052d1f85acedef38ed185ca9745aa4314be77f6b70de67"
+    },
+    {
+      "file": "en_UK.txt",
+      "url": "https://raw.githubusercontent.com/open-dict-data/ipa-dict/master/data/en_UK.txt",
+      "sha256": "221394caef0cf723b4f2df81a98ac33191293257b88aed5b1fb89466d3a0dc77"
+    },
+    {
+      "file": "LICENSE",
+      "url": "https://raw.githubusercontent.com/open-dict-data/ipa-dict/master/LICENSE",
+      "sha256": "2c6a7e4c71f834a8fc0114fa4f65ca85e80bc4b4dc7ed08746963a09a7b0d177"
+    }
+  ],
+  "regions": [
+    "en-US",
+    "en-GB"
+  ],
+  "regionEntries": [
+    124899,
+    65119
+  ],
+  "verifiedEntries": 2,
+  "verifiedSha256": "5dca28d7ca79f63c43b3a2040b394984186fd9c1bcbec179a09a01719f6aa380",
+  "totalEntries": 146460,
+  "bytes": 5724660,
+  "dataSha256": "260214939e5c41e2fd762e218a6b1b86ac947ed616e134b42c7a462e41f7ff78"
+}

@@ -94,3 +94,20 @@ test('treats missing dictionary words as an optional result', async () => {
   const dictionary = createDictionaryClient({ fetchImpl: async () => response({}, 404) });
   assert.equal(await dictionary.lookup('not-a-word'), null);
 });
+
+test('dictionary requests reject Chinese before contacting the English dictionary', async () => {
+  let calls = 0;
+  const dictionary = createDictionaryClient({ fetchImpl: async () => { calls += 1; return response({}, 404); } });
+  await assert.rejects(() => dictionary.lookup('审查'), (error) => error.code === 'INVALID_WORD');
+  assert.equal(calls, 0);
+});
+
+test('dictionary timeout ends a hanging request with a distinguishable connection failure', { timeout: 500 }, async () => {
+  let signal;
+  const dictionary = createDictionaryClient({ timeoutMs: 20, fetchImpl: async (url, options) => {
+    signal = options.signal;
+    return new Promise(() => {});
+  } });
+  await assert.rejects(() => dictionary.lookup('review'), (error) => error.code === 'TIMEOUT');
+  assert.equal(signal.aborted, true);
+});

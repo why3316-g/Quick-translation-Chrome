@@ -45,12 +45,12 @@
     return { word: first.word || '', phonetic, audioUrls, audioVariants, phoneticVariants, meanings };
   }
 
-  function createDictionaryClient({ fetchImpl = fetch } = {}) {
-    async function lookup(word) {
+  function createDictionaryClient({ fetchImpl = fetch, timeoutMs = 6000 } = {}) {
+    async function request(word, signal) {
       const url = `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`;
       let response;
       try {
-        response = await fetchImpl(url, { headers: { Accept: 'application/json' } });
+        response = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal });
       } catch (error) {
         throw makeError('词典服务暂时不可用', 'NETWORK', null, error);
       }
@@ -60,6 +60,26 @@
       try { data = await response.json(); } catch { throw makeError('词典结果无法读取', 'BAD_RESPONSE'); }
       if (!Array.isArray(data) || !data[0]) return null;
       return normalizeEntry(data);
+    }
+
+    async function lookup(value) {
+      const word = String(value || '').trim().toLowerCase();
+      if (!/^[a-z]+(?:[-'][a-z]+)*$/.test(word)) throw makeError('音标词典只查询英文单词', 'INVALID_WORD');
+      const controller = new AbortController();
+      let timer;
+      try {
+        return await Promise.race([
+          request(word, controller.signal),
+          new Promise((resolve, reject) => {
+            timer = setTimeout(() => {
+              reject(makeError('词典连接超时，请稍后重试', 'TIMEOUT'));
+              controller.abort();
+            }, timeoutMs);
+          })
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     return { lookup };

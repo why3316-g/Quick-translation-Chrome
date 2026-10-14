@@ -1,7 +1,8 @@
-const { validateInput, getLanguagePair, isEnglishWord, makeCacheKey, formatRelativeTime, formatPartOfSpeech, isUntranslatedResult } = KuaiyiUtils;
+const { validateInput, getLanguagePair, isEnglishWord, makeCacheKey, formatRelativeTime, formatPartOfSpeech, isUntranslatedResult, getPronunciationWord } = KuaiyiUtils;
 const store = KuaiyiStore.createLocalStore(chrome.storage.local);
 const translator = KuaiyiGoogleTranslate.createGoogleTranslator();
 const dictionaryClient = KuaiyiDictionary.createDictionaryClient();
+const pronunciationClient = KuaiyiPronunciation.createPronunciationClient({ dataUrl: chrome.runtime.getURL('data/english-ipa.json') });
 const candidateUtils = KuaiyiCandidates;
 
 const state = {
@@ -12,7 +13,9 @@ const state = {
   selectedCandidate: '',
   requestId: 0,
   selectedInput: false,
-  favoriteActive: false
+  favoriteActive: false,
+  pronunciationLoadRequested: false,
+  pronunciationLoadFailed: false
 };
 
 const elements = {
@@ -21,6 +24,7 @@ const elements = {
   sourcePronunciation: document.getElementById('sourcePronunciation'),
   sourcePhoneticText: document.getElementById('sourcePhoneticText'),
   sourcePronunciationButtons: document.getElementById('sourcePronunciationButtons'),
+  sourceDetailsButton: document.getElementById('sourceDetailsButton'),
   inputCounter: document.getElementById('inputCounter'),
   sourceHint: document.getElementById('sourceHint'),
   translateButton: document.getElementById('translateButton'),
@@ -152,6 +156,7 @@ function bindEvents() {
   });
   elements.closeDictionaryButton.addEventListener('click', closeDictionaryDetails);
   elements.primaryDetailsButton.addEventListener('click', () => openCandidateDetails(elements.primaryDetailsButton));
+  elements.sourceDetailsButton.addEventListener('click', () => openCandidateDetails(elements.sourceDetailsButton));
   elements.clearHistoryButton.addEventListener('click', clearHistory);
   elements.clearFavoritesButton.addEventListener('click', clearFavorites);
   elements.historyTab.addEventListener('click', () => setLibraryView('history'));
@@ -301,11 +306,7 @@ async function submitTranslation({ forceRefresh = false } = {}) {
       target: pair.target,
       apiKey
     });
-    const dictionaryWord = pair.direction === 'en-zh' && isEnglishWord(text)
-      ? text
-      : pair.direction === 'zh-en' && isShortChineseTerm(text) && isEnglishWord(translation.translation)
-        ? translation.translation
-        : '';
+    const dictionaryWord = getPronunciationWord({ direction: pair.direction, text, translation: translation.translation });
     const result = {
       text,
       translation: translation.translation,
@@ -340,7 +341,7 @@ async function submitTranslation({ forceRefresh = false } = {}) {
 async function enrichResultDetails(result, dictionaryWord, pair, apiKey, cacheKey, requestId) {
   try {
     const rawDictionary = await store.getDictionaryCached(dictionaryWord) || await dictionaryClient.lookup(dictionaryWord);
-    if (requestId !== state.requestId) return;
+    if (requestId !== state.requestId || state.latestResult !== result) return;
     if (!rawDictionary) {
       Object.assign(result, { dictionaryLookupComplete: true, dictionaryLookupFailed: false });
       if (state.latestResult === result) {
@@ -352,16 +353,11 @@ async function enrichResultDetails(result, dictionaryWord, pair, apiKey, cacheKe
       return;
     }
     await store.setDictionaryCached(dictionaryWord, rawDictionary);
-    let dictionary = rawDictionary;
-    try {
-      dictionary = await localizeDictionary(rawDictionary, pair.direction, apiKey, {
-        sourceWord: result.text,
-        translatedWord: result.translation
-      });
-    } catch (error) {
-      console.debug('词典释义翻译失败', error);
-      dictionary = { ...rawDictionary, detailDirection: pair.direction, highlightWord: result.text, highlightTranslation: result.translation };
-    }
+    const dictionary = rawDictionary;
+    Object.assign(result, { dictionary, rawDictionary, dictionaryLookupComplete: true, dictionaryLookupFailed: false });
+    state.latestDictionary = dictionary;
+    renderPrimaryWordPronunciation(result);
+    renderSourcePronunciation(result.text, result.direction === 'en-zh' ? dictionary : null, result);
     const translationCandidateGroups = await createTranslationCandidateGroups(rawDictionary, pair.direction, apiKey);
     if (requestId !== state.requestId || state.latestResult !== result) return;
     Object.assign(result, { dictionary, rawDictionary, translationCandidateGroups, dictionaryLookupComplete: true, dictionaryLookupFailed: false });
@@ -382,28 +378,25 @@ async function enrichResultDetails(result, dictionaryWord, pair, apiKey, cacheKe
 }
 
 async function prepareResultForDisplay(result, pair) {
-  const dictionaryWord = result.rawDictionary?.word || result.dictionary?.word || (
-    pair.direction === 'en-zh' && isEnglishWord(result.text)
-      ? result.text
-      : pair.direction === 'zh-en' && isShortChineseTerm(result.text) && isEnglishWord(result.translation)
-        ? result.translation
-        : ''
-  );
+  const dictionaryWord = getPronunciationWord({ ...result, direction: pair.direction });
   if (!dictionaryWord) return result;
   const apiKey = await store.getApiKey();
-  let rawDictionary = result.rawDictionary || null;
+  let rawDictionary = matchingDictionary(result.rawDictionary, dictionaryWord);
   try {
     rawDictionary = rawDictionary || await store.getDictionaryCached(dictionaryWord) || await dictionaryClient.lookup(dictionaryWord);
     if (!rawDictionary) return { ...result, dictionaryLookupComplete: true, dictionaryLookupFailed: false };
     if (!result.rawDictionary) await store.setDictionaryCached(dictionaryWord, rawDictionary);
-    const existingDictionary = result.dictionary;
+    const existingDictionary = matchingDictionary(result.dictionary, dictionaryWord);
     const hasHighlights = Boolean(existingDictionary?.highlightWord && existingDictionary?.highlightTranslation);
     const alreadyPrepared = hasHighlights && isDictionaryLocalized(existingDictionary, pair.direction);
     const dictionary = alreadyPrepared
       ? existingDictionary
-      : apiKey
-        ? await localizeDictionary(rawDictionary, pair.direction, apiKey, { sourceWord: result.text, translatedWord: result.translation })
-        : { ...rawDictionary, detailDirection: pair.direction, highlightWord: result.text, highlightTranslation: result.translation };
+      : rawDictionary;
+    if (state.latestResult === result) {
+      Object.assign(result, { dictionary, rawDictionary, dictionaryLookupComplete: true, dictionaryLookupFailed: false });
+      renderPrimaryWordPronunciation(result);
+      renderSourcePronunciation(result.text, pair.direction === 'en-zh' ? dictionary : null, result);
+    }
     const translationCandidateGroups = result.translationCandidateGroups?.length
       ? result.translationCandidateGroups
       : await createTranslationCandidateGroups(rawDictionary, pair.direction, apiKey);
@@ -518,9 +511,9 @@ function displayResult(result, fromCache) {
 }
 
 function renderPrimaryWordPronunciation(result) {
-  const word = result.direction === 'en-zh' ? result.text : result.translation;
-  const dictionary = result.dictionary;
-  if (!isEnglishWord(word)) {
+  const word = getPronunciationWord(result);
+  const dictionary = matchingDictionary(result.dictionary, word);
+  if (result.direction !== 'zh-en' || !word) {
     elements.primaryWordPronunciation.classList.add('is-hidden');
     elements.primaryPhoneticText.textContent = '';
     elements.primaryPronunciationButtons.replaceChildren();
@@ -528,24 +521,23 @@ function renderPrimaryWordPronunciation(result) {
     return;
   }
   elements.primaryWordPronunciation.classList.remove('is-hidden');
-  if (dictionary) {
+  const pronunciation = getWordPronunciation(word, dictionary);
+  if (dictionary?.meanings?.length) {
     elements.primaryDetailsButton.classList.remove('is-hidden');
     elements.primaryDetailsButton.dataset.candidateWord = dictionary.word;
     elements.primaryDetailsButton.dataset.primary = 'true';
     elements.primaryDetailsButton.dataset.candidateLabel = result.translation;
-    elements.primaryPhoneticText.textContent = formatPhonetics(dictionary);
-    renderPronunciationButtons(dictionary, elements.primaryPronunciationButtons, word);
   } else {
     elements.primaryDetailsButton.classList.add('is-hidden');
-    elements.primaryPhoneticText.textContent = result.dictionaryLookupComplete
-      ? '词典暂未提供音标'
-      : '正在查询音标…';
-    renderPronunciationButtons(null, elements.primaryPronunciationButtons, word);
   }
+  elements.primaryPhoneticText.textContent = hasPhonetic(pronunciation) ? formatPhonetics(pronunciation) : getPhoneticStatus(result);
+  renderPronunciationButtons(pronunciation, elements.primaryPronunciationButtons, word);
 }
 
 function renderSourcePronunciation(text, dictionary = null, result = null) {
   const value = String(text || '').trim();
+  if (result && KuaiyiUtils.normalizeWhitespace(value) !== KuaiyiUtils.normalizeWhitespace(elements.sourceInput.value)) return;
+  elements.sourceDetailsButton.classList.add('is-hidden');
   if (!containsEnglish(value)) {
     elements.sourcePronunciation.classList.add('is-hidden');
     elements.sourcePhoneticText.textContent = '';
@@ -554,14 +546,55 @@ function renderSourcePronunciation(text, dictionary = null, result = null) {
   }
 
   elements.sourcePronunciation.classList.remove('is-hidden');
+  const word = isEnglishWord(value) ? value.toLowerCase() : '';
+  const matching = matchingDictionary(dictionary, word);
+  const pronunciation = word ? getWordPronunciation(word, matching) : null;
   elements.sourcePhoneticText.textContent = isEnglishWord(value)
-    ? dictionary
-      ? formatPhonetics(dictionary)
-      : result?.dictionaryLookupComplete
-        ? '词典暂未提供音标'
-        : '翻译后查询音标'
+    ? hasPhonetic(pronunciation) ? formatPhonetics(pronunciation) : getPhoneticStatus(result)
     : '';
-  renderPronunciationButtons(dictionary, elements.sourcePronunciationButtons, value);
+  if (result?.direction === 'en-zh' && matching?.meanings?.length) {
+    elements.sourceDetailsButton.classList.remove('is-hidden');
+    elements.sourceDetailsButton.dataset.primary = 'true';
+    elements.sourceDetailsButton.dataset.candidateWord = word;
+    elements.sourceDetailsButton.dataset.candidateLabel = result.translation;
+  }
+  renderPronunciationButtons(pronunciation, elements.sourcePronunciationButtons, value);
+}
+
+function matchingDictionary(dictionary, word) {
+  return dictionary && word && String(dictionary.word || '').toLowerCase() === word.toLowerCase() ? dictionary : null;
+}
+
+function hasPhonetic(pronunciation) {
+  return Boolean(pronunciation?.phonetic || pronunciation?.phoneticVariants?.some((entry) => entry.text));
+}
+
+function getPhoneticStatus(result) {
+  if (state.pronunciationLoadFailed) return '本地音标加载失败，请刷新插件；可先朗读';
+  if (!pronunciationClient.isLoaded()) return '加载本地音标…';
+  if (result?.dictionaryLookupFailed) return '音标服务连接失败，可先朗读';
+  if (result?.dictionaryLookupComplete) return '未收录该词音标';
+  return result ? '正在补查音标…' : '本地词表未收录，翻译后补查';
+}
+
+function getWordPronunciation(word, dictionary) {
+  if (!state.pronunciationLoadRequested) {
+    state.pronunciationLoadRequested = true;
+    void pronunciationClient.load().then(() => {
+      const result = state.latestResult;
+      const sameInput = result && KuaiyiUtils.normalizeWhitespace(result.text) === KuaiyiUtils.normalizeWhitespace(elements.sourceInput.value);
+      renderSourcePronunciation(elements.sourceInput.value, sameInput && result.direction === 'en-zh' ? result.dictionary : null, sameInput ? result : null);
+      if (result) renderPrimaryWordPronunciation(result);
+    }).catch((error) => {
+      state.pronunciationLoadFailed = true;
+      console.debug('本地音标资源加载失败', error);
+      const result = state.latestResult;
+      const sameInput = result && KuaiyiUtils.normalizeWhitespace(result.text) === KuaiyiUtils.normalizeWhitespace(elements.sourceInput.value);
+      renderSourcePronunciation(elements.sourceInput.value, sameInput && result.direction === 'en-zh' ? result.dictionary : null, sameInput ? result : null);
+      if (result) renderPrimaryWordPronunciation(result);
+    });
+  }
+  return KuaiyiPronunciation.combinePronunciation(dictionary, pronunciationClient.get(word));
 }
 
 function renderTranslationCandidates(result) {
@@ -617,6 +650,7 @@ async function openCandidateDetails(button) {
     item.setAttribute('aria-expanded', String(item === button));
   });
   elements.primaryDetailsButton.setAttribute('aria-expanded', String(button === elements.primaryDetailsButton));
+  elements.sourceDetailsButton.setAttribute('aria-expanded', String(button === elements.sourceDetailsButton));
   elements.dictionaryEyebrow.textContent = '正在查词';
   elements.dictionaryStatus.textContent = '';
   elements.dictionaryStatus.classList.add('is-hidden');
@@ -669,6 +703,10 @@ async function openCandidateDetails(button) {
       elements.dictionaryStatus.classList.add('is-hidden');
     }
     renderDictionary(dictionary);
+    if (isPrimary) {
+      result.dictionary = dictionary;
+      await persistTranslationResult(makeCacheKey(result.text, result.direction), result);
+    }
   } catch (error) {
     if (requestId !== state.dictionaryRequestId || state.latestResult !== result) return;
     console.debug('加载候选词典详情失败', error);
@@ -685,6 +723,7 @@ function closeDictionaryDetails() {
   elements.dictionaryStatus.textContent = '';
   elements.translationCandidateGroups.querySelectorAll('[data-candidate-word]').forEach((button) => button.setAttribute('aria-expanded', 'false'));
   elements.primaryDetailsButton.setAttribute('aria-expanded', 'false');
+  elements.sourceDetailsButton.setAttribute('aria-expanded', 'false');
 }
 
 function renderDictionary(dictionary) {
@@ -790,7 +829,8 @@ function formatPhonetics(dictionary) {
       const key = `${variant.region || 'generic'}|${variant.text}`;
       if (!seen.has(key)) {
         seen.add(key);
-        unique.push(`${formatAudioRegion(variant.region)} ${variant.text}`.trim());
+        const region = variant.region === 'en-US' ? '美' : variant.region === 'en-GB' ? '英' : '';
+        unique.push(`${region} ${variant.text}`.trim());
       }
     });
     return unique.join('   ·   ');
@@ -802,6 +842,11 @@ function renderPronunciationButtons(dictionary, container = elements.pronunciati
   container.replaceChildren();
   const variants = getAudioVariants(dictionary);
   if (variants.length === 0) {
+    const regions = [...new Set((dictionary?.phoneticVariants || []).map((entry) => entry.region).filter(Boolean))];
+    if (regions.length) {
+      regions.forEach((region) => container.appendChild(createAudioButton(formatAudioRegion(region), { region, url: null }, dictionary, fallbackText)));
+      return;
+    }
     const button = createAudioButton('通用发音', null, dictionary, fallbackText);
     container.appendChild(button);
     return;
@@ -834,7 +879,7 @@ function createAudioButton(label, variant, dictionary, fallbackText = '') {
   button.type = 'button';
   button.className = 'audio-button pronunciation-button';
   button.setAttribute('aria-label', `播放${label}发音`);
-  button.title = `播放${label}发音`;
+  button.title = variant?.url ? `播放${label}词典音频` : `${label}朗读（浏览器语音）`;
   button.textContent = `🔊 ${label}`;
   button.addEventListener('click', () => dictionary ? playWordAudio(dictionary, variant) : speak(fallbackText));
   return button;
@@ -982,23 +1027,23 @@ async function copyText(text, successMessage = '已复制译文') {
 
 function playWordAudio(dictionary, variant = null) {
   if (!dictionary) return;
-  const audioUrl = variant?.url || getAudioVariants(dictionary)[0]?.url;
+  const audioUrl = variant ? variant.url : getAudioVariants(dictionary)[0]?.url;
   if (audioUrl) {
     const audio = new Audio(audioUrl);
-    audio.play().catch(() => speak(dictionary.word));
+    audio.play().catch(() => speak(dictionary.word, variant?.region));
   } else {
-    speak(dictionary.word);
+    speak(dictionary.word, variant?.region);
   }
 }
 
-function speak(text) {
+function speak(text, language = null) {
   if (!text || !('speechSynthesis' in window)) {
     showToast('当前浏览器不支持朗读');
     return;
   }
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = /[\u3400-\u9fff]/.test(text) ? 'zh-CN' : 'en-US';
+  utterance.lang = language || (/[\u3400-\u9fff]/.test(text) ? 'zh-CN' : 'en-US');
   window.speechSynthesis.speak(utterance);
 }
 

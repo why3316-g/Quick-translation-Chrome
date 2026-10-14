@@ -86,7 +86,7 @@ button { cursor: pointer; }
 .translation-notice { margin: 0 0 12px; color: var(--muted); font-size: 11px; }
 .translation-notice p { margin: 0 0 6px; }
 .source-pronunciation { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 7px; }
-.source-pronunciation .phonetic-text { margin: 0; }
+.source-pronunciation .phonetic-text { margin: 0; min-width: 0; flex: 1; line-height: 1.6; overflow-wrap: anywhere; }
 .source-pronunciation .pronunciation-buttons { max-width: 210px; }
 #sourceInput::placeholder { color: #c2b7a9; }
 .input-actions { justify-content: space-between; gap: 8px; }

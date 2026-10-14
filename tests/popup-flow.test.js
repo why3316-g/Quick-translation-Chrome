@@ -4,10 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function makePopup({ translatedText = '控制', data = {}, dictionaryEntries = null } = {}) {
+function makePopup({ translatedText = '控制', data = {}, dictionaryEntries = null, localIpaFails = false } = {}) {
   const nodes = new Map();
   const documentEvents = {};
   const requests = [];
+  const dictionaryRequests = [];
+  const spoken = [];
   function node() {
     const classes = new Set(['is-hidden']);
     const events = {};
@@ -34,24 +36,32 @@ function makePopup({ translatedText = '控制', data = {}, dictionaryEntries = n
     };
   }
   const context = vm.createContext({
-    console, setTimeout, clearTimeout,
+    console, setTimeout, clearTimeout, AbortController,
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
     document: {
       getElementById(id) { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); },
       querySelectorAll() { return []; }, createElement: node,
       addEventListener(event, handler) { documentEvents[event] = handler; }
     },
-    window: { setTimeout, clearTimeout },
+    window: { setTimeout, clearTimeout, speechSynthesis: { cancel() {}, speak: (utterance) => spoken.push(utterance) } },
     ResizeObserver: class { observe() {} },
     chrome: {
       storage: { local: {
         async get(key) { return { [key]: structuredClone(data[key]) }; },
         async set(patch) { Object.assign(data, structuredClone(patch)); }
-      } }, runtime: { getManifest: () => ({ version: 'test' }) }
+      } }, runtime: { getManifest: () => ({ version: 'test' }), getURL: (resource) => `extension-test/${resource}` }
     },
     fetch: async (url, options) => {
-      if (url.includes('dictionaryapi.dev')) return dictionaryEntries
-        ? { status: 200, ok: true, json: async () => dictionaryEntries }
-        : { status: 404, ok: false };
+      if (url === 'extension-test/data/english-ipa.json' && localIpaFails) throw new Error('missing local resource');
+      if (url === 'extension-test/data/english-ipa.json') return { ok: true, json: async () => ({
+        control: ['/kənˈtroʊl/', '/kənˈtrəʊl/'], review: ['/rɪˈvjuː/', '/rɪˈvjuː/'], please: ['/pliːz/', '/pliːz/']
+      }) };
+      if (url.includes('dictionaryapi.dev')) {
+        dictionaryRequests.push(url);
+        return dictionaryEntries
+          ? { status: 200, ok: true, json: async () => typeof dictionaryEntries === 'function' ? dictionaryEntries(url) : dictionaryEntries }
+          : { status: 404, ok: false };
+      }
       const payload = JSON.parse(options.body);
       requests.push(payload);
       const translations = Array.isArray(payload.q)
@@ -60,10 +70,10 @@ function makePopup({ translatedText = '控制', data = {}, dictionaryEntries = n
       return { ok: true, status: 200, json: async () => ({ data: { translations } }) };
     }
   });
-  for (const file of ['shared/translation-utils.js', 'shared/translation-candidates.js', 'storage/local-store.js', 'api/google-translate.js', 'api/dictionary.js', 'shared/release-info.js', 'popup.js']) {
+  for (const file of ['shared/translation-utils.js', 'shared/translation-candidates.js', 'shared/pronunciation.js', 'storage/local-store.js', 'api/google-translate.js', 'api/dictionary.js', 'shared/release-info.js', 'popup.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context, { filename: file });
   }
-  return { context, nodes, data, requests, documentEvents };
+  return { context, nodes, data, requests, dictionaryRequests, spoken, documentEvents };
 }
 
 test('English to Chinese renders a fresh Chinese result even without dictionary data', async () => {
@@ -155,4 +165,74 @@ test('resize dragging clamps the height and the keyboard can adjust and persist 
   await handle.events.keydown({ key: 'ArrowUp', preventDefault() {} });
   assert.equal(app.nodes.get('sourceInput').style.height, '392px');
   assert.equal(app.data.kuaiyi_input_height, 392);
+});
+
+test('English to Chinese keeps IPA at the English source and hides it below the Chinese result', async () => {
+  const app = makePopup({ translatedText: '审查', data: { kuaiyi_api_key: 'test-key' } });
+  app.nodes.get('sourceInput').value = 'review';
+  await vm.runInContext('submitTranslation()', app.context);
+  await new Promise(setImmediate);
+  assert.match(app.nodes.get('sourcePhoneticText').textContent, /rɪˈvjuː/);
+  assert.equal(app.nodes.get('primaryWordPronunciation').classList.contains('is-hidden'), true);
+  assert.equal(app.nodes.get('primaryPhoneticText').textContent, '');
+  assert.match(app.dictionaryRequests[0], /\/en\/review$/);
+});
+
+test('Chinese to English queries the translated English word and shows its IPA only in the result', async () => {
+  const app = makePopup({ translatedText: 'review', data: { kuaiyi_api_key: 'test-key' } });
+  app.nodes.get('sourceInput').value = '审查';
+  await vm.runInContext('submitTranslation()', app.context);
+  await new Promise(setImmediate);
+  assert.equal(app.nodes.get('sourcePronunciation').classList.contains('is-hidden'), true);
+  assert.match(app.nodes.get('primaryPhoneticText').textContent, /rɪˈvjuː/);
+  assert.match(app.dictionaryRequests[0], /\/en\/review$/);
+});
+
+test('a stale cached headword never decides which English word to query', async () => {
+  const app = makePopup({ translatedText: '审查', data: {
+    kuaiyi_api_key: 'test-key', kuaiyi_cache: { 'en-zh|review': { savedAt: Date.now(), result: {
+      text: 'review', translation: '审查', direction: 'en-zh', rawDictionary: { word: '审查', meanings: [] }
+    } } }
+  } });
+  app.nodes.get('sourceInput').value = 'review';
+  await vm.runInContext('submitTranslation()', app.context);
+  await new Promise(setImmediate);
+  assert.match(app.dictionaryRequests[0], /\/en\/review$/);
+  assert.match(app.nodes.get('sourcePhoneticText').textContent, /rɪˈvjuː/);
+});
+
+test('late dictionary data cannot overwrite the new English input pronunciation', async () => {
+  let resolve;
+  const response = new Promise((done) => { resolve = done; });
+  const app = makePopup({ translatedText: '审查', data: { kuaiyi_api_key: 'test-key' }, dictionaryEntries: () => response });
+  app.nodes.get('sourceInput').value = 'review';
+  await vm.runInContext('submitTranslation()', app.context);
+  app.nodes.get('sourceInput').value = 'please';
+  vm.runInContext("renderSourcePronunciation('please')", app.context);
+  resolve([{ word: 'review', phonetics: [{ text: '/rɪˈvjuː/' }], meanings: [] }]);
+  await new Promise(setImmediate);
+  assert.match(app.nodes.get('sourcePhoneticText').textContent, /pliːz/);
+  assert.doesNotMatch(app.nodes.get('sourcePhoneticText').textContent, /vju/);
+});
+
+test('regional pronunciation buttons choose corresponding browser speech language when no recording exists', async () => {
+  const app = makePopup();
+  app.nodes.get('sourceInput').value = 'review';
+  vm.runInContext("renderSourcePronunciation('review')", app.context);
+  await new Promise(setImmediate);
+  const buttons = app.nodes.get('sourcePronunciationButtons').children;
+  assert.equal(buttons.length, 2);
+  buttons[0].events.click();
+  buttons[1].events.click();
+  assert.deepEqual(app.spoken.map((utterance) => utterance.lang), ['en-US', 'en-GB']);
+  assert.deepEqual(app.spoken.map((utterance) => utterance.text), ['review', 'review']);
+});
+
+test('a broken packaged IPA resource gives an actionable message instead of loading forever', async () => {
+  const app = makePopup({ localIpaFails: true });
+  app.nodes.get('sourceInput').value = 'review';
+  vm.runInContext("renderSourcePronunciation('review')", app.context);
+  await new Promise(setImmediate);
+  assert.match(app.nodes.get('sourcePhoneticText').textContent, /本地音标加载失败.*刷新插件/);
+  assert.ok(app.nodes.get('sourcePronunciationButtons').children.length);
 });

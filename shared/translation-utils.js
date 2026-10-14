@@ -43,6 +43,11 @@
     return /^[A-Za-z]+(?:[-'][A-Za-z]+)?$/.test(normalizeWhitespace(value));
   }
 
+  function getPronunciationWord(result) {
+    const word = result?.direction === 'en-zh' ? result.text : result?.direction === 'zh-en' ? result.translation : '';
+    return isEnglishWord(word) ? normalizeWhitespace(word).toLowerCase() : '';
+  }
+
   function makeCacheKey(text, direction) {
     return `${direction}|${normalizeWhitespace(text).toLowerCase()}`;
   }
@@ -110,6 +115,7 @@
     getLanguagePair,
     validateInput,
     isEnglishWord,
+    getPronunciationWord,
     makeCacheKey,
     isUntranslatedResult,
     formatRelativeTime,
