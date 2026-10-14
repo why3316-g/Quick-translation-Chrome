@@ -33,9 +33,17 @@
         <button id="toggleKeyButton" class="mini-button" type="button">显示</button>
       </div>
       <p class="helper-copy">Key 只保存在本机。建议在 Google Cloud 中只启用 Cloud Translation API，并设置预算提醒。</p>
+      <div class="credential-links">
+        <a id="googleCredentialsLink" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">https://console.cloud.google.com/apis/credentials</a>
+        <button id="copyCredentialsLinkButton" class="mini-button" type="button" title="复制 Google Cloud 凭据页网址">复制</button>
+      </div>
       <button id="saveKeyButton" class="primary-button full-width" type="button">保存并测试</button>
       <button id="clearKeyButton" class="text-button full-width" type="button">清除本机 Key</button>
       <div id="settingsStatus" class="inline-status" aria-live="polite"></div>
+      <div class="release-info" aria-label="插件版本信息">
+        <span>版本 <strong id="extensionVersion">—</strong></span>
+        <span>修改时间 <time id="extensionModified">—</time></span>
+      </div>
     </section>
 
     <section class="direction-bar" aria-label="翻译方向">
@@ -49,7 +57,11 @@
         <span class="input-label">原文</span>
         <span id="inputCounter" class="input-counter">0 / 5000</span>
       </div>
-      <textarea id="sourceInput" rows="4" maxlength="5000" placeholder="输入单词或一小段话…"></textarea>
+      <textarea id="sourceInput" rows="2" maxlength="5000" placeholder="输入单词或一小段话…" title="拖动右下角调整高度，下次打开仍保留"></textarea>
+      <div id="sourcePronunciation" class="source-pronunciation is-hidden">
+        <span id="sourcePhoneticText" class="phonetic-text"></span>
+        <div id="sourcePronunciationButtons" class="pronunciation-buttons" aria-label="原文发音"></div>
+      </div>
       <div class="input-actions">
         <span id="sourceHint" class="source-hint">选中网页文字后，点击插件图标会自动带入</span>
         <button id="translateButton" class="primary-button" type="button">
@@ -70,7 +82,25 @@
           <span id="resultSavedLabel" class="saved-label"></span>
         </div>
         <div id="translationText" class="translation-text"></div>
+        <div id="translationNotice" class="translation-notice is-hidden">
+          <p>翻译服务返回了原文，请检查拼写，或重新翻译。</p>
+          <button id="retryTranslationButton" class="mini-button is-hidden" type="button">重新翻译</button>
+        </div>
+        <div id="primaryWordPronunciation" class="primary-word-pronunciation is-hidden">
+          <span id="primaryPhoneticText" class="phonetic-text"></span>
+          <div id="primaryPronunciationButtons" class="pronunciation-buttons" aria-label="选择单词发音"></div>
+          <button id="primaryDetailsButton" class="primary-details-button" type="button" aria-label="查看单词详细释义">释义</button>
+        </div>
+        <section id="translationOptions" class="translation-options is-hidden" aria-label="其他常见译法">
+          <div class="translation-options-heading">
+            <span>其他常见译法</span>
+            <span class="lexical-source-label">词典近义表达</span>
+          </div>
+          <div id="translationCandidateGroups" class="translation-candidate-groups"></div>
+          <p id="emptyTranslationCandidates" class="empty-candidates is-hidden">词典暂未提供更多近义表达</p>
+        </section>
         <div class="result-toolbar">
+          <button id="speakSourceButton" class="tool-button is-hidden" type="button" aria-label="朗读英文原文">◖ <span>朗读原文</span></button>
           <button id="speakTranslationButton" class="tool-button" type="button" aria-label="朗读译文">◖ <span>朗读</span></button>
           <button id="copyButton" class="tool-button" type="button" aria-label="复制译文">▣ <span>复制</span></button>
           <button id="swapButton" class="tool-button tool-button-accent" type="button" aria-label="交换原文和译文">⇄ <span>交换</span></button>
@@ -81,13 +111,17 @@
       <div id="dictionaryCard" class="dictionary-card is-hidden">
         <div class="dictionary-heading">
           <div>
-            <p class="eyebrow">详细释义</p>
+            <p id="dictionaryEyebrow" class="eyebrow">详细释义</p>
             <h2 id="dictionaryWord">kind</h2>
           </div>
-          <div id="pronunciationButtons" class="pronunciation-buttons" aria-label="选择发音"></div>
+          <div class="dictionary-heading-actions">
+            <div id="pronunciationButtons" class="pronunciation-buttons" aria-label="选择发音"></div>
+            <button id="closeDictionaryButton" class="icon-button subtle" type="button" aria-label="收起详细释义">×</button>
+          </div>
         </div>
         <div id="phoneticText" class="phonetic-text"></div>
         <div id="meaningsList" class="meanings-list"></div>
+        <p id="dictionaryStatus" class="dictionary-status is-hidden" role="status"></p>
       </div>
     </section>
 
@@ -134,9 +168,11 @@
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </main>
   <script src="shared/translation-utils.js"></script>
+  <script src="shared/translation-candidates.js"></script>
   <script src="storage/local-store.js"></script>
   <script src="api/google-translate.js"></script>
   <script src="api/dictionary.js"></script>
+  <script src="shared/release-info.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

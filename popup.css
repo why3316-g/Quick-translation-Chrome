@@ -58,7 +58,12 @@ button { cursor: pointer; }
 .secret-field input { min-width: 0; flex: 1; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 12px; }
 .mini-button { padding: 4px 6px; font-size: 11px; }
 .helper-copy { margin: 9px 0 12px; color: var(--muted); font-size: 11px; }
+.credential-links { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -5px 0 10px; }
+.credential-links a { min-width: 0; color: var(--accent-deep); font-size: 10px; overflow-wrap: anywhere; }
+.credential-links a:hover, .credential-links a:focus-visible { color: var(--accent); }
 .inline-status { min-height: 18px; margin-top: 8px; color: var(--accent-deep); font-size: 11px; }
+.release-info { display: flex; justify-content: space-between; gap: 8px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+.release-info strong { color: var(--ink); font-weight: 700; }
 
 .direction-bar { display: flex; gap: 5px; margin-bottom: 10px; padding: 4px; border: 1px solid var(--line); border-radius: 13px; background: rgba(255,253,249,.5); }
 .direction-button { flex: 1; border: 0; border-radius: 9px; padding: 8px 4px; color: var(--muted); background: transparent; font-size: 11px; transition: background .2s, color .2s, transform .2s; }
@@ -70,7 +75,12 @@ button { cursor: pointer; }
 .input-card-topline { display: flex; justify-content: space-between; align-items: baseline; }
 .input-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
 .input-counter { color: var(--muted); font-size: 10px; }
-#sourceInput { display: block; width: 100%; min-height: 90px; margin: 7px 0 9px; resize: vertical; border: 0; outline: 0; color: var(--ink); background: transparent; font: 18px/1.45 Georgia, "Microsoft YaHei", serif; }
+#sourceInput { display: block; width: 100%; height: 64px; min-height: 48px; max-height: 400px; margin: 7px 0 9px; resize: vertical; border: 0; outline: 0; color: var(--ink); background: transparent; font: 18px/1.45 Georgia, "Microsoft YaHei", serif; }
+.translation-notice { margin: 0 0 12px; color: var(--muted); font-size: 11px; }
+.translation-notice p { margin: 0 0 6px; }
+.source-pronunciation { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 7px; }
+.source-pronunciation .phonetic-text { margin: 0; }
+.source-pronunciation .pronunciation-buttons { max-width: 210px; }
 #sourceInput::placeholder { color: #c2b7a9; }
 .input-actions { justify-content: space-between; gap: 8px; }
 .source-hint { overflow: hidden; color: var(--muted); font-size: 10px; line-height: 1.35; }
@@ -91,6 +101,21 @@ button { cursor: pointer; }
 .language-label { color: var(--muted); font-size: 11px; }
 .saved-label { color: #6d8966; font-size: 10px; }
 .translation-text { margin: 12px 0 14px; color: var(--ink); font: 700 26px/1.25 Georgia, "Microsoft YaHei", serif; letter-spacing: -.03em; word-break: break-word; }
+.primary-word-pronunciation { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -5px 0 12px; }
+.primary-word-pronunciation .phonetic-text { margin: 0; }
+.primary-word-pronunciation .pronunciation-buttons { max-width: 210px; }
+.primary-details-button { flex: 0 0 auto; border: 0; padding: 4px 2px; color: var(--accent); background: transparent; font-size: 10px; }
+.primary-details-button:hover, .primary-details-button:focus-visible { text-decoration: underline; outline: none; }
+.translation-options { margin: 0 0 12px; padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.translation-options-heading { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; font-size: 11px; font-weight: 700; }
+.lexical-source-label { color: var(--muted); font-size: 9px; font-weight: 400; }
+.translation-candidate-groups { display: grid; gap: 8px; }
+.translation-candidate-group { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 6px; align-items: start; }
+.translation-candidate-pos { padding-top: 4px; color: var(--accent-deep); font-size: 10px; font-weight: 700; }
+.translation-candidate-list { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.translation-candidate { max-width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 4px 7px; color: var(--ink); background: rgba(243,215,164,.34); font-size: 11px; text-align: left; overflow-wrap: anywhere; }
+.translation-candidate:hover, .translation-candidate:focus-visible, .translation-candidate[aria-expanded="true"] { border-color: var(--accent); color: var(--accent-deep); background: rgba(243,215,164,.65); outline: none; }
+.empty-candidates { margin: 5px 0; color: var(--muted); font-size: 10px; }
 .result-toolbar { gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
 .tool-button { padding: 4px 5px; font-size: 11px; }
 .tool-button:hover, .tool-button:focus-visible { color: var(--accent); outline: none; }
@@ -100,6 +125,7 @@ button { cursor: pointer; }
 .favorite-button.is-active { color: var(--accent); }
 .dictionary-card { background: #fffaf2; }
 .dictionary-heading h2 { margin: 0; font: 700 23px/1 Georgia, serif; }
+.dictionary-heading-actions { display: flex; align-items: flex-start; gap: 3px; }
 .pronunciation-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; max-width: 170px; }
 .audio-button { min-height: 30px; border-radius: 16px; padding: 0 9px; background: var(--honey); font-size: 11px; }
 .pronunciation-button { white-space: nowrap; }
@@ -113,6 +139,7 @@ button { cursor: pointer; }
 .example { margin: 4px 0 0 21px; color: var(--muted); font: italic 11px/1.4 Georgia, serif; }
 .keyword-highlight { color: #d94a4a; background: transparent; font-weight: 700; }
 .example-translation { color: #6f6257; font-family: "Microsoft YaHei", sans-serif; font-style: normal; }
+.dictionary-status { margin: 8px 0 0; color: var(--muted); font-size: 10px; }
 .loading-card { display: flex; align-items: center; gap: 5px; min-height: 60px; padding: 15px; color: var(--muted); font-size: 11px; }
 .loading-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: pulse 1s infinite ease-in-out; }
 .loading-dot:nth-child(2) { animation-delay: .15s; }.loading-dot:nth-child(3) { animation-delay: .3s; }

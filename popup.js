@@ -1,12 +1,15 @@
-const { validateInput, getLanguagePair, isEnglishWord, makeCacheKey, formatRelativeTime, formatPartOfSpeech } = KuaiyiUtils;
+const { validateInput, getLanguagePair, isEnglishWord, makeCacheKey, formatRelativeTime, formatPartOfSpeech, isUntranslatedResult } = KuaiyiUtils;
 const store = KuaiyiStore.createLocalStore(chrome.storage.local);
 const translator = KuaiyiGoogleTranslate.createGoogleTranslator();
 const dictionaryClient = KuaiyiDictionary.createDictionaryClient();
+const candidateUtils = KuaiyiCandidates;
 
 const state = {
   direction: 'auto',
   latestResult: null,
   latestDictionary: null,
+  dictionaryRequestId: 0,
+  selectedCandidate: '',
   requestId: 0,
   selectedInput: false,
   favoriteActive: false
@@ -14,6 +17,9 @@ const state = {
 
 const elements = {
   sourceInput: document.getElementById('sourceInput'),
+  sourcePronunciation: document.getElementById('sourcePronunciation'),
+  sourcePhoneticText: document.getElementById('sourcePhoneticText'),
+  sourcePronunciationButtons: document.getElementById('sourcePronunciationButtons'),
   inputCounter: document.getElementById('inputCounter'),
   sourceHint: document.getElementById('sourceHint'),
   translateButton: document.getElementById('translateButton'),
@@ -24,6 +30,15 @@ const elements = {
   detectedLanguage: document.getElementById('detectedLanguage'),
   resultSavedLabel: document.getElementById('resultSavedLabel'),
   translationText: document.getElementById('translationText'),
+  translationNotice: document.getElementById('translationNotice'),
+  retryTranslationButton: document.getElementById('retryTranslationButton'),
+  primaryWordPronunciation: document.getElementById('primaryWordPronunciation'),
+  primaryPhoneticText: document.getElementById('primaryPhoneticText'),
+  primaryPronunciationButtons: document.getElementById('primaryPronunciationButtons'),
+  primaryDetailsButton: document.getElementById('primaryDetailsButton'),
+  translationOptions: document.getElementById('translationOptions'),
+  translationCandidateGroups: document.getElementById('translationCandidateGroups'),
+  emptyTranslationCandidates: document.getElementById('emptyTranslationCandidates'),
   dictionaryCard: document.getElementById('dictionaryCard'),
   dictionaryWord: document.getElementById('dictionaryWord'),
   phoneticText: document.getElementById('phoneticText'),
@@ -48,10 +63,17 @@ const elements = {
   saveKeyButton: document.getElementById('saveKeyButton'),
   clearKeyButton: document.getElementById('clearKeyButton'),
   settingsStatus: document.getElementById('settingsStatus'),
+  extensionVersion: document.getElementById('extensionVersion'),
+  extensionModified: document.getElementById('extensionModified'),
+  copyCredentialsLinkButton: document.getElementById('copyCredentialsLinkButton'),
   copyButton: document.getElementById('copyButton'),
   swapButton: document.getElementById('swapButton'),
   favoriteButton: document.getElementById('favoriteButton'),
+  speakSourceButton: document.getElementById('speakSourceButton'),
   speakTranslationButton: document.getElementById('speakTranslationButton'),
+  dictionaryEyebrow: document.getElementById('dictionaryEyebrow'),
+  closeDictionaryButton: document.getElementById('closeDictionaryButton'),
+  dictionaryStatus: document.getElementById('dictionaryStatus'),
   clearHistoryButton: document.getElementById('clearHistoryButton'),
   clearFavoritesButton: document.getElementById('clearFavoritesButton')
 };
@@ -60,11 +82,13 @@ document.addEventListener('DOMContentLoaded', initialize);
 
 async function initialize() {
   bindEvents();
+  await initializeInputHeight();
   const preferences = await store.getPreferences();
   state.direction = preferences.direction;
   setDirection(state.direction, false);
   elements.sourceInput.value = preferences.lastInput || '';
   updateInputCounter();
+  renderSourcePronunciation(elements.sourceInput.value);
   await renderHistory();
   await renderFavorites();
 
@@ -74,6 +98,7 @@ async function initialize() {
     elements.sourceInput.value = selectedText;
     elements.sourceHint.textContent = '已读取当前网页选中的文字';
     updateInputCounter();
+    renderSourcePronunciation(selectedText);
     await submitTranslation();
   } else {
     elements.sourceInput.focus();
@@ -81,11 +106,15 @@ async function initialize() {
 }
 
 function bindEvents() {
+  elements.extensionVersion.textContent = chrome.runtime.getManifest().version;
+  elements.extensionModified.textContent = KuaiyiReleaseInfo.modifiedAt;
   elements.translateButton.addEventListener('click', () => submitTranslation());
+  elements.retryTranslationButton.addEventListener('click', () => submitTranslation({ forceRefresh: true }));
   elements.sourceInput.addEventListener('input', () => {
     state.selectedInput = false;
     elements.sourceHint.textContent = 'Shift + Enter 换行，Enter 直接翻译';
     updateInputCounter();
+    renderSourcePronunciation(elements.sourceInput.value);
   });
   elements.sourceInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -101,10 +130,27 @@ function bindEvents() {
   elements.toggleKeyButton.addEventListener('click', toggleApiKeyVisibility);
   elements.saveKeyButton.addEventListener('click', saveAndTestApiKey);
   elements.clearKeyButton.addEventListener('click', clearApiKey);
+  elements.copyCredentialsLinkButton.addEventListener('click', () => copyText(
+    document.getElementById('googleCredentialsLink').href,
+    'Google Cloud 凭据页网址已复制'
+  ));
   elements.copyButton.addEventListener('click', () => copyText(state.latestResult?.translation || ''));
   elements.swapButton.addEventListener('click', swapAndTranslate);
   elements.favoriteButton.addEventListener('click', toggleFavorite);
-  elements.speakTranslationButton.addEventListener('click', () => speak(state.latestResult?.translation || ''));
+  elements.speakSourceButton.addEventListener('click', () => {
+    const result = state.latestResult;
+    if (result) playEnglishText(result.text, result.direction === 'en-zh' ? result.dictionary : null);
+  });
+  elements.speakTranslationButton.addEventListener('click', () => {
+    const result = state.latestResult;
+    if (result) playEnglishText(result.translation, result.direction === 'zh-en' ? result.dictionary : null);
+  });
+  elements.translationCandidateGroups.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-candidate-word]');
+    if (button) openCandidateDetails(button);
+  });
+  elements.closeDictionaryButton.addEventListener('click', closeDictionaryDetails);
+  elements.primaryDetailsButton.addEventListener('click', () => openCandidateDetails(elements.primaryDetailsButton));
   elements.clearHistoryButton.addEventListener('click', clearHistory);
   elements.clearFavoritesButton.addEventListener('click', clearFavorites);
   elements.historyTab.addEventListener('click', () => setLibraryView('history'));
@@ -138,7 +184,33 @@ function updateInputCounter() {
   elements.inputCounter.textContent = `${elements.sourceInput.value.length} / ${KuaiyiUtils.MAX_INPUT_LENGTH}`;
 }
 
-async function submitTranslation() {
+async function initializeInputHeight() {
+  let savedHeight = await store.getInputHeight();
+  elements.sourceInput.style.height = `${savedHeight}px`;
+  let timer;
+  const saveHeight = async () => {
+    const height = Math.round(elements.sourceInput.getBoundingClientRect().height);
+    if (height === savedHeight || height <= 0) return;
+    savedHeight = await store.setInputHeight(height);
+  };
+  const observer = new ResizeObserver(() => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => saveHeight().catch(console.error), 180);
+  });
+  observer.observe(elements.sourceInput);
+  document.addEventListener('pointerup', () => {
+    window.clearTimeout(timer);
+    return saveHeight().catch(console.error);
+  });
+}
+
+async function persistTranslationResult(cacheKey, result) {
+  if (isUntranslatedResult(result)) return;
+  await store.setCached(cacheKey, result);
+  await store.saveResult(result);
+}
+
+async function submitTranslation({ forceRefresh = false } = {}) {
   const validation = validateInput(elements.sourceInput.value);
   if (!validation.valid) {
     setStatus(validation.message, 'error');
@@ -148,6 +220,7 @@ async function submitTranslation() {
 
   const text = validation.text;
   elements.sourceInput.value = text;
+  renderSourcePronunciation(text);
   updateInputCounter();
   const pair = getLanguagePair(state.direction, text);
   const cacheKey = makeCacheKey(text, pair.direction);
@@ -156,14 +229,21 @@ async function submitTranslation() {
   setStatus('', 'normal');
 
   try {
-    const cached = await store.getCached(cacheKey);
-    if (cached) {
+    const cached = forceRefresh ? null : await store.getCached(cacheKey);
+    if (cached && !isUntranslatedResult(cached)) {
       if (requestId !== state.requestId) return;
-      const preparedCached = await prepareResultForDisplay(cached, pair);
-      if (preparedCached !== cached) await store.setCached(cacheKey, preparedCached);
-      displayResult(preparedCached, true);
+      displayResult(cached, true);
       setLoading(false);
       await store.setPreferences({ lastInput: text });
+      void prepareResultForDisplay(cached, pair).then(async (preparedCached) => {
+        if (requestId !== state.requestId || state.latestResult !== cached) return;
+        Object.assign(cached, preparedCached);
+        state.latestDictionary = cached.dictionary || null;
+        renderPrimaryWordPronunciation(cached);
+        renderSourcePronunciation(cached.text, cached.direction === 'en-zh' ? cached.dictionary : null, cached);
+        renderTranslationCandidates(cached);
+        await store.setCached(cacheKey, cached);
+      }).catch((error) => console.debug('读取缓存词典信息失败', error));
       return;
     }
 
@@ -179,23 +259,11 @@ async function submitTranslation() {
       target: pair.target,
       apiKey
     });
-    let dictionary = null;
     const dictionaryWord = pair.direction === 'en-zh' && isEnglishWord(text)
       ? text
-      : pair.direction === 'zh-en' && isEnglishWord(translation.translation)
+      : pair.direction === 'zh-en' && isShortChineseTerm(text) && isEnglishWord(translation.translation)
         ? translation.translation
         : '';
-    if (dictionaryWord) {
-      try {
-        dictionary = await dictionaryClient.lookup(dictionaryWord);
-        if (dictionary) dictionary = await localizeDictionary(dictionary, pair.direction, apiKey, {
-          sourceWord: text,
-          translatedWord: translation.translation
-        });
-      } catch (error) {
-        console.debug('词典查询失败', error);
-      }
-    }
     const result = {
       text,
       translation: translation.translation,
@@ -203,15 +271,22 @@ async function submitTranslation() {
       sourceLanguage: pair.source,
       targetLanguage: pair.target,
       detectedSource: translation.detectedSource,
-      dictionary
+      dictionary: null,
+      rawDictionary: null,
+      translationCandidateGroups: [],
+      dictionaryLookupComplete: false,
+      dictionaryLookupFailed: false
     };
     if (requestId !== state.requestId) return;
-    await store.setCached(cacheKey, result);
-    await store.saveResult(result);
+    await persistTranslationResult(cacheKey, result);
     await store.setPreferences({ lastInput: text });
+    if (requestId !== state.requestId) return;
     displayResult(result, false);
     await renderHistory();
-    setStatus('已翻译 · 结果只保存在本机', 'success');
+    setStatus(isUntranslatedResult(result)
+      ? '未获得中文译文，请检查拼写或重新翻译。'
+      : '已翻译 · 结果只保存在本机', isUntranslatedResult(result) ? 'error' : 'success');
+    if (dictionaryWord) void enrichResultDetails(result, dictionaryWord, pair, apiKey, cacheKey, requestId);
   } catch (error) {
     if (requestId !== state.requestId) return;
     setStatus(getFriendlyError(error), 'error');
@@ -220,28 +295,110 @@ async function submitTranslation() {
   }
 }
 
-async function prepareResultForDisplay(result, pair) {
-  const existingDictionary = result.dictionary;
-  const dictionaryWord = existingDictionary?.word || (pair.direction === 'zh-en' && isEnglishWord(result.translation) ? result.translation : '');
-  if (!dictionaryWord) return result;
-  const hasHighlights = Boolean(existingDictionary?.highlightWord && existingDictionary?.highlightTranslation);
-  const alreadyPrepared = hasHighlights && existingDictionary?.detailDirection === pair.direction && (
-    pair.direction === 'zh-en' || existingDictionary.meanings?.some((meaning) => meaning.definitions?.some((definition) => definition.definitionTranslation !== undefined))
-  );
-  if (alreadyPrepared) return result;
-  const apiKey = await store.getApiKey();
-  if (!apiKey) return result;
+async function enrichResultDetails(result, dictionaryWord, pair, apiKey, cacheKey, requestId) {
   try {
-    const dictionary = existingDictionary || await dictionaryClient.lookup(dictionaryWord);
-    if (!dictionary) return result;
-    return { ...result, dictionary: await localizeDictionary(dictionary, pair.direction, apiKey, {
-      sourceWord: result.text,
-      translatedWord: result.translation
-    }) };
+    const rawDictionary = await store.getDictionaryCached(dictionaryWord) || await dictionaryClient.lookup(dictionaryWord);
+    if (requestId !== state.requestId) return;
+    if (!rawDictionary) {
+      Object.assign(result, { dictionaryLookupComplete: true, dictionaryLookupFailed: false });
+      if (state.latestResult === result) {
+        renderPrimaryWordPronunciation(result);
+        renderSourcePronunciation(result.text, null, result);
+        renderTranslationCandidates(result);
+      }
+      await persistTranslationResult(cacheKey, result);
+      return;
+    }
+    await store.setDictionaryCached(dictionaryWord, rawDictionary);
+    let dictionary = rawDictionary;
+    try {
+      dictionary = await localizeDictionary(rawDictionary, pair.direction, apiKey, {
+        sourceWord: result.text,
+        translatedWord: result.translation
+      });
+    } catch (error) {
+      console.debug('词典释义翻译失败', error);
+      dictionary = { ...rawDictionary, detailDirection: pair.direction, highlightWord: result.text, highlightTranslation: result.translation };
+    }
+    const translationCandidateGroups = await createTranslationCandidateGroups(rawDictionary, pair.direction, apiKey);
+    if (requestId !== state.requestId || state.latestResult !== result) return;
+    Object.assign(result, { dictionary, rawDictionary, translationCandidateGroups, dictionaryLookupComplete: true, dictionaryLookupFailed: false });
+    state.latestDictionary = dictionary;
+    renderPrimaryWordPronunciation(result);
+    renderSourcePronunciation(result.text, result.direction === 'en-zh' ? dictionary : null, result);
+    renderTranslationCandidates(result);
+    await persistTranslationResult(cacheKey, result);
+  } catch (error) {
+    console.debug('补充词典信息失败，主翻译保持可用', error);
+    if (requestId === state.requestId && state.latestResult === result) {
+      Object.assign(result, { dictionaryLookupComplete: true, dictionaryLookupFailed: true });
+      renderPrimaryWordPronunciation(result);
+      renderSourcePronunciation(result.text, null, result);
+      renderTranslationCandidates(result);
+    }
+  }
+}
+
+async function prepareResultForDisplay(result, pair) {
+  const dictionaryWord = result.rawDictionary?.word || result.dictionary?.word || (
+    pair.direction === 'en-zh' && isEnglishWord(result.text)
+      ? result.text
+      : pair.direction === 'zh-en' && isShortChineseTerm(result.text) && isEnglishWord(result.translation)
+        ? result.translation
+        : ''
+  );
+  if (!dictionaryWord) return result;
+  const apiKey = await store.getApiKey();
+  let rawDictionary = result.rawDictionary || null;
+  try {
+    rawDictionary = rawDictionary || await store.getDictionaryCached(dictionaryWord) || await dictionaryClient.lookup(dictionaryWord);
+    if (!rawDictionary) return { ...result, dictionaryLookupComplete: true, dictionaryLookupFailed: false };
+    if (!result.rawDictionary) await store.setDictionaryCached(dictionaryWord, rawDictionary);
+    const existingDictionary = result.dictionary;
+    const hasHighlights = Boolean(existingDictionary?.highlightWord && existingDictionary?.highlightTranslation);
+    const alreadyPrepared = hasHighlights && isDictionaryLocalized(existingDictionary, pair.direction);
+    const dictionary = alreadyPrepared
+      ? existingDictionary
+      : apiKey
+        ? await localizeDictionary(rawDictionary, pair.direction, apiKey, { sourceWord: result.text, translatedWord: result.translation })
+        : { ...rawDictionary, detailDirection: pair.direction, highlightWord: result.text, highlightTranslation: result.translation };
+    const translationCandidateGroups = result.translationCandidateGroups?.length
+      ? result.translationCandidateGroups
+      : await createTranslationCandidateGroups(rawDictionary, pair.direction, apiKey);
+    return { ...result, dictionary, rawDictionary, translationCandidateGroups, dictionaryLookupComplete: true, dictionaryLookupFailed: false };
   } catch (error) {
     console.debug('补充详细释义失败', error);
-    return result;
+    return { ...result, dictionaryLookupComplete: true, dictionaryLookupFailed: true };
   }
+}
+
+function isDictionaryLocalized(dictionary, direction) {
+  if (!dictionary || dictionary.detailDirection !== direction) return false;
+  return (dictionary.meanings || []).every((meaning) => (meaning.definitions || []).every((definition) => (
+    (direction !== 'en-zh' || definition.definitionTranslation !== undefined) &&
+    (!definition.example || definition.exampleTranslation !== undefined)
+  )));
+}
+
+async function createTranslationCandidateGroups(dictionary, direction, apiKey) {
+  const words = candidateUtils.collectCandidateWords(dictionary, 6);
+  if (words.length === 0) return [];
+  const translatedLabels = {};
+  if (direction === 'en-zh') {
+    if (!apiKey) return [];
+    try {
+      const translated = await translator.translateBatch({ texts: words, source: 'en', target: 'zh-CN', apiKey });
+      translated.forEach((item) => { translatedLabels[item.text.toLowerCase()] = item.translation; });
+    } catch (error) {
+      console.debug('候选译法翻译失败', error);
+      return [];
+    }
+  }
+  return candidateUtils.buildCandidateGroups({ dictionary, direction, translatedLabels, limit: 6 });
+}
+
+function isShortChineseTerm(value) {
+  return /^[\u3400-\u9fff]{1,6}$/.test(String(value || '').trim());
 }
 
 async function localizeDictionary(dictionary, direction, apiKey, keywords = {}) {
@@ -292,21 +449,200 @@ async function localizeDictionary(dictionary, direction, apiKey, keywords = {}) 
 }
 
 function displayResult(result, fromCache) {
+  const untranslated = isUntranslatedResult(result);
   state.latestResult = result;
   state.latestDictionary = result.dictionary || null;
+  state.selectedCandidate = '';
+  state.dictionaryRequestId += 1;
   state.favoriteActive = false;
   elements.resultSection.classList.remove('is-hidden');
-  elements.translationText.textContent = result.translation;
+  elements.translationText.textContent = untranslated ? '暂未找到中文译文' : result.translation;
+  elements.translationNotice.classList.toggle('is-hidden', !untranslated);
+  elements.retryTranslationButton.classList.toggle('is-hidden', !untranslated);
+  elements.copyButton.disabled = untranslated;
+  elements.swapButton.disabled = untranslated;
+  elements.favoriteButton.disabled = untranslated;
   elements.detectedLanguage.textContent = result.direction === 'zh-en' ? '中译英' : '英译中';
-  elements.resultSavedLabel.textContent = fromCache ? '来自本地缓存' : '已保存到本机';
+  elements.resultSavedLabel.textContent = untranslated ? '原文未被翻译' : fromCache ? '来自本地缓存' : '已保存到本机';
   elements.favoriteButton.classList.remove('is-active');
   elements.favoriteButton.textContent = '♡ 收藏';
-  renderDictionary(result.dictionary ? {
-    ...result.dictionary,
-    highlightWord: result.dictionary.highlightWord || result.text,
-    highlightTranslation: result.dictionary.highlightTranslation || result.translation
-  } : null);
+  elements.speakSourceButton.classList.toggle('is-hidden', !containsEnglish(result.text));
+  elements.speakTranslationButton.classList.toggle('is-hidden', untranslated || !containsEnglish(result.translation));
+  renderSourcePronunciation(result.text, result.direction === 'en-zh' ? result.dictionary : null, result);
+  elements.dictionaryCard.classList.add('is-hidden');
+  renderPrimaryWordPronunciation(result);
+  renderTranslationCandidates(result);
   syncFavoriteButton(result);
+}
+
+function renderPrimaryWordPronunciation(result) {
+  const word = result.direction === 'en-zh' ? result.text : result.translation;
+  const dictionary = result.dictionary;
+  if (!isEnglishWord(word)) {
+    elements.primaryWordPronunciation.classList.add('is-hidden');
+    elements.primaryPhoneticText.textContent = '';
+    elements.primaryPronunciationButtons.replaceChildren();
+    elements.primaryDetailsButton.classList.add('is-hidden');
+    return;
+  }
+  elements.primaryWordPronunciation.classList.remove('is-hidden');
+  if (dictionary) {
+    elements.primaryDetailsButton.classList.remove('is-hidden');
+    elements.primaryDetailsButton.dataset.candidateWord = dictionary.word;
+    elements.primaryDetailsButton.dataset.primary = 'true';
+    elements.primaryDetailsButton.dataset.candidateLabel = result.translation;
+    elements.primaryPhoneticText.textContent = formatPhonetics(dictionary);
+    renderPronunciationButtons(dictionary, elements.primaryPronunciationButtons, word);
+  } else {
+    elements.primaryDetailsButton.classList.add('is-hidden');
+    elements.primaryPhoneticText.textContent = result.dictionaryLookupComplete
+      ? '词典暂未提供音标'
+      : '正在查询音标…';
+    renderPronunciationButtons(null, elements.primaryPronunciationButtons, word);
+  }
+}
+
+function renderSourcePronunciation(text, dictionary = null, result = null) {
+  const value = String(text || '').trim();
+  if (!containsEnglish(value)) {
+    elements.sourcePronunciation.classList.add('is-hidden');
+    elements.sourcePhoneticText.textContent = '';
+    elements.sourcePronunciationButtons.replaceChildren();
+    return;
+  }
+
+  elements.sourcePronunciation.classList.remove('is-hidden');
+  elements.sourcePhoneticText.textContent = isEnglishWord(value)
+    ? dictionary
+      ? formatPhonetics(dictionary)
+      : result?.dictionaryLookupComplete
+        ? '词典暂未提供音标'
+        : '翻译后查询音标'
+    : '';
+  renderPronunciationButtons(dictionary, elements.sourcePronunciationButtons, value);
+}
+
+function renderTranslationCandidates(result) {
+  elements.translationCandidateGroups.replaceChildren();
+  const groups = result.translationCandidateGroups || [];
+  const dictionary = result.rawDictionary || result.dictionary;
+  const hasPrimaryDetails = Boolean(dictionary?.word);
+  const hasLookupTarget = result.direction === 'en-zh'
+    ? isEnglishWord(result.text)
+    : isShortChineseTerm(result.text) && isEnglishWord(result.translation);
+  elements.translationOptions.classList.toggle('is-hidden', !hasLookupTarget && !hasPrimaryDetails && groups.length === 0);
+  elements.emptyTranslationCandidates.classList.toggle('is-hidden', groups.length > 0);
+  if (groups.length === 0) {
+    elements.emptyTranslationCandidates.textContent = result.dictionaryLookupFailed
+      ? '词典查询暂时失败；主译文仍可用，请稍后重试。'
+      : !result.dictionaryLookupComplete
+        ? '正在查询词典近义表达…'
+        : hasPrimaryDetails
+          ? '词典暂未提供更多近义表达'
+          : '词典暂未收录这个词；英文朗读仍可用。';
+  }
+  groups.forEach((group) => {
+    const row = document.createElement('div');
+    row.className = 'translation-candidate-group';
+    const label = document.createElement('span');
+    label.className = 'translation-candidate-pos';
+    label.textContent = group.label;
+    const candidates = document.createElement('div');
+    candidates.className = 'translation-candidate-list';
+    group.candidates.forEach((candidate) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'translation-candidate';
+      button.dataset.candidateWord = candidate.word;
+      button.dataset.candidateLabel = candidate.label;
+      button.setAttribute('aria-expanded', 'false');
+      button.title = `查看 ${candidate.word} 的发音和释义`;
+      button.textContent = candidate.label;
+      candidates.appendChild(button);
+    });
+    row.append(label, candidates);
+    elements.translationCandidateGroups.appendChild(row);
+  });
+}
+
+async function openCandidateDetails(button) {
+  const result = state.latestResult;
+  if (!result) return;
+  const word = button.dataset.candidateWord;
+  const requestId = ++state.dictionaryRequestId;
+  state.selectedCandidate = word;
+  elements.translationCandidateGroups.querySelectorAll('[data-candidate-word]').forEach((item) => {
+    item.setAttribute('aria-expanded', String(item === button));
+  });
+  elements.primaryDetailsButton.setAttribute('aria-expanded', String(button === elements.primaryDetailsButton));
+  elements.dictionaryEyebrow.textContent = '正在查词';
+  elements.dictionaryStatus.textContent = '';
+  elements.dictionaryStatus.classList.add('is-hidden');
+  elements.dictionaryStatus.textContent = '正在读取读音和词典释义…';
+  elements.dictionaryStatus.classList.remove('is-hidden');
+  elements.meaningsList.replaceChildren();
+  elements.phoneticText.textContent = '';
+  elements.pronunciationButtons.replaceChildren();
+  elements.dictionaryWord.textContent = word;
+  elements.dictionaryCard.classList.remove('is-hidden');
+  elements.dictionaryCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+  try {
+    const isPrimary = button.dataset.primary === 'true';
+    let dictionary = isPrimary ? (result.dictionary || result.rawDictionary) : await store.getDictionaryCached(word);
+    if (!dictionary) {
+      dictionary = await dictionaryClient.lookup(word);
+      if (dictionary) await store.setDictionaryCached(word, dictionary);
+    }
+    if (requestId !== state.dictionaryRequestId || state.latestResult !== result) return;
+    if (!dictionary) {
+      elements.dictionaryEyebrow.textContent = '详细释义';
+      elements.dictionaryStatus.textContent = '这个译法暂时查不到发音或词典解释。';
+      return;
+    }
+    const apiKey = await store.getApiKey();
+    const detailDirection = result.direction;
+    let keywords = result.direction === 'en-zh'
+      ? { sourceWord: word, translatedWord: button.dataset.candidateLabel || result.translation }
+      : { sourceWord: result.text, translatedWord: word };
+    if (isPrimary && isDictionaryLocalized(dictionary, detailDirection)) {
+      // The primary dictionary was already localized during the main translation.
+    } else if (apiKey) {
+      try {
+        dictionary = await localizeDictionary(dictionary, detailDirection, apiKey, keywords);
+      } catch (error) {
+        console.debug('候选释义翻译失败', error);
+        dictionary = { ...dictionary, detailDirection, highlightWord: keywords.sourceWord, highlightTranslation: keywords.translatedWord };
+        elements.dictionaryStatus.textContent = '读音可用；中文释义暂时无法翻译。';
+        elements.dictionaryStatus.classList.remove('is-hidden');
+      }
+    } else {
+      dictionary = { ...dictionary, detailDirection, highlightWord: keywords.sourceWord, highlightTranslation: keywords.translatedWord };
+      elements.dictionaryStatus.textContent = '读音可用；配置翻译 Key 后可查看中文释义。';
+      elements.dictionaryStatus.classList.remove('is-hidden');
+    }
+    if (requestId !== state.dictionaryRequestId || state.latestResult !== result) return;
+    if (elements.dictionaryStatus.textContent === '正在读取读音和词典释义…') {
+      elements.dictionaryStatus.textContent = '';
+      elements.dictionaryStatus.classList.add('is-hidden');
+    }
+    renderDictionary(dictionary);
+  } catch (error) {
+    if (requestId !== state.dictionaryRequestId || state.latestResult !== result) return;
+    console.debug('加载候选词典详情失败', error);
+    elements.dictionaryEyebrow.textContent = '详细释义';
+    elements.dictionaryStatus.textContent = '词典暂时不可用，请稍后再点一次。';
+    elements.dictionaryStatus.classList.remove('is-hidden');
+  }
+}
+
+function closeDictionaryDetails() {
+  state.dictionaryRequestId += 1;
+  state.selectedCandidate = '';
+  elements.dictionaryCard.classList.add('is-hidden');
+  elements.dictionaryStatus.textContent = '';
+  elements.translationCandidateGroups.querySelectorAll('[data-candidate-word]').forEach((button) => button.setAttribute('aria-expanded', 'false'));
+  elements.primaryDetailsButton.setAttribute('aria-expanded', 'false');
 }
 
 function renderDictionary(dictionary) {
@@ -315,9 +651,11 @@ function renderDictionary(dictionary) {
     return;
   }
   elements.dictionaryCard.classList.remove('is-hidden');
+  elements.dictionaryEyebrow.textContent = '详细释义';
+  if (!elements.dictionaryStatus.textContent) elements.dictionaryStatus.classList.add('is-hidden');
   elements.dictionaryWord.textContent = dictionary.word;
   elements.phoneticText.textContent = formatPhonetics(dictionary);
-  renderPronunciationButtons(dictionary);
+  renderPronunciationButtons(dictionary, elements.pronunciationButtons);
   elements.meaningsList.replaceChildren();
   dictionary.meanings.slice(0, 6).forEach((meaning) => {
     const block = document.createElement('div');
@@ -401,6 +739,7 @@ function escapeRegExp(value) {
 }
 
 function formatPhonetics(dictionary) {
+  if (!dictionary) return '词典暂未提供音标';
   const variants = dictionary.phoneticVariants || [];
   if (variants.length > 0) {
     const unique = [];
@@ -417,20 +756,21 @@ function formatPhonetics(dictionary) {
   return dictionary.phonetic || '暂无音标';
 }
 
-function renderPronunciationButtons(dictionary) {
-  elements.pronunciationButtons.replaceChildren();
+function renderPronunciationButtons(dictionary, container = elements.pronunciationButtons, fallbackText = '') {
+  container.replaceChildren();
   const variants = getAudioVariants(dictionary);
   if (variants.length === 0) {
-    const button = createAudioButton('通用发音', null, dictionary);
-    elements.pronunciationButtons.appendChild(button);
+    const button = createAudioButton('通用发音', null, dictionary, fallbackText);
+    container.appendChild(button);
     return;
   }
   variants.forEach((variant) => {
-    elements.pronunciationButtons.appendChild(createAudioButton(formatAudioRegion(variant.region), variant, dictionary));
+    container.appendChild(createAudioButton(formatAudioRegion(variant.region), variant, dictionary));
   });
 }
 
 function getAudioVariants(dictionary) {
+  if (!dictionary) return [];
   if (Array.isArray(dictionary.audioVariants) && dictionary.audioVariants.length > 0) return dictionary.audioVariants;
   return (dictionary.audioUrls || []).map((url) => ({ url, region: detectAudioRegionFromUrl(url), phonetic: '' }));
 }
@@ -447,14 +787,14 @@ function formatAudioRegion(region) {
   return '通用';
 }
 
-function createAudioButton(label, variant, dictionary) {
+function createAudioButton(label, variant, dictionary, fallbackText = '') {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'audio-button pronunciation-button';
   button.setAttribute('aria-label', `播放${label}发音`);
   button.title = `播放${label}发音`;
   button.textContent = `🔊 ${label}`;
-  button.addEventListener('click', () => playWordAudio(dictionary, variant));
+  button.addEventListener('click', () => dictionary ? playWordAudio(dictionary, variant) : speak(fallbackText));
   return button;
 }
 
@@ -583,7 +923,7 @@ async function swapAndTranslate() {
   await submitTranslation();
 }
 
-async function copyText(text) {
+async function copyText(text, successMessage = '已复制译文') {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
@@ -595,7 +935,7 @@ async function copyText(text) {
     document.execCommand('copy');
     helper.remove();
   }
-  showToast('已复制译文');
+  showToast(successMessage);
 }
 
 function playWordAudio(dictionary, variant = null) {
@@ -620,9 +960,23 @@ function speak(text) {
   window.speechSynthesis.speak(utterance);
 }
 
+function playEnglishText(text, dictionary = null) {
+  if (!text) return;
+  if (dictionary && isEnglishWord(text)) {
+    playWordAudio(dictionary);
+    return;
+  }
+  speak(text);
+}
+
+function containsEnglish(text) {
+  return /[A-Za-z]/.test(String(text || ''));
+}
+
 function setLoading(loading) {
   elements.loadingSection.classList.toggle('is-hidden', !loading);
   elements.translateButton.disabled = loading;
+  elements.retryTranslationButton.disabled = loading;
 }
 
 function setStatus(message, type = 'normal') {

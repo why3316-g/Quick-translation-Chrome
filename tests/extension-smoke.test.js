@@ -30,8 +30,15 @@ test('popup references every script and required interaction element', () => {
   [
     'sourceInput', 'translateButton', 'settingsPanel', 'apiKeyInput', 'saveKeyButton',
     'translationText', 'dictionaryCard', 'historyList', 'favoritesList', 'historyTab',
-    'favoritesTab', 'copyButton', 'swapButton', 'favoriteButton', 'pronunciationButtons'
+    'favoritesTab', 'copyButton', 'swapButton', 'favoriteButton', 'pronunciationButtons',
+    'translationOptions', 'translationCandidateGroups', 'primaryWordPronunciation',
+    'primaryDetailsButton', 'speakSourceButton', 'closeDictionaryButton',
+    'extensionVersion', 'extensionModified', 'googleCredentialsLink', 'copyCredentialsLinkButton',
+    'sourcePronunciation', 'sourcePhoneticText', 'sourcePronunciationButtons'
   ].forEach((id) => assert.match(html, new RegExp(`id="${id}"`)));
+  assert.match(html, /href="https:\/\/console\.cloud\.google\.com\/apis\/credentials"/);
+  assert.match(html, /shared\/translation-candidates\.js/);
+  assert.match(html, /shared\/release-info\.js/);
 });
 
 test('source does not contain a likely hard-coded API key', () => {

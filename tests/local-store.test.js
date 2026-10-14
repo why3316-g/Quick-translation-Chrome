@@ -48,6 +48,24 @@ test('toggles favorites and expires stale cache', async () => {
   assert.equal(await store.getCached('key'), null);
 });
 
+test('caches candidate dictionaries case-insensitively and expires them', async () => {
+  const storage = makeStorage();
+  const store = createLocalStore(storage);
+  await store.setDictionaryCached('Exam', { word: 'exam' });
+  assert.deepEqual(await store.getDictionaryCached('exam'), { word: 'exam' });
+  storage.data.kuaiyi_dictionary_cache.exam.savedAt = Date.now() - 25 * 60 * 60 * 1000;
+  assert.equal(await store.getDictionaryCached('EXAM'), null);
+});
+
+test('limits candidate dictionary cache to 100 words', async () => {
+  const storage = makeStorage();
+  const store = createLocalStore(storage);
+  for (let index = 0; index < 105; index += 1) {
+    await store.setDictionaryCached(`word-${index}`, { word: `word-${index}` });
+  }
+  assert.equal(Object.keys(storage.data.kuaiyi_dictionary_cache).length, 100);
+});
+
 test('clears favorites without touching history', async () => {
   const storage = makeStorage();
   const store = createLocalStore(storage);

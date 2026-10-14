@@ -66,6 +66,24 @@ test('normalizes dictionary phonetics, audio, meanings and examples', async () =
   assert.equal(result.meanings[0].definitions[0].example, 'She is kind.');
 });
 
+test('keeps synonyms from every dictionary entry and part of speech', async () => {
+  const dictionary = createDictionaryClient({
+    fetchImpl: async () => response([
+      { word: 'test', phonetics: [], meanings: [{
+        partOfSpeech: 'noun', synonyms: ['exam'], definitions: [{ definition: 'an assessment', example: 'Take a test.', synonyms: ['trial'] }]
+      }] },
+      { word: 'test', phonetics: [], meanings: [{
+        partOfSpeech: 'verb', synonyms: ['check'], definitions: [{ definition: 'to assess', synonyms: ['examine'] }]
+      }] }
+    ])
+  });
+  const result = await dictionary.lookup('test');
+  assert.deepEqual(result.meanings.map((meaning) => meaning.partOfSpeech), ['noun', 'verb']);
+  assert.deepEqual(result.meanings[0].synonyms, ['exam', 'trial']);
+  assert.deepEqual(result.meanings[0].definitions[0].synonyms, ['trial']);
+  assert.deepEqual(result.meanings[1].synonyms, ['check', 'examine']);
+});
+
 test('detects pronunciation regions without guessing unknown audio', () => {
   assert.equal(detectAudioRegion('https://audio.test/word--_gb_1.mp3'), 'en-GB');
   assert.equal(detectAudioRegion('https://audio.test/word--_us_1.mp3'), 'en-US');

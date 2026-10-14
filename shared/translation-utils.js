@@ -47,6 +47,13 @@
     return `${direction}|${normalizeWhitespace(text).toLowerCase()}`;
   }
 
+  function isUntranslatedResult(result) {
+    const translation = normalizeWhitespace(result?.translation);
+    return result?.direction === 'en-zh' && /[A-Za-z]/.test(translation) &&
+      !/[\u3400-\u9fff]/.test(translation) &&
+      normalizeWhitespace(result.text).toLowerCase() === translation.toLowerCase();
+  }
+
   function formatRelativeTime(timestamp, now = Date.now()) {
     const diff = Math.max(0, now - timestamp);
     if (diff < 60 * 1000) return '刚刚';
@@ -104,6 +111,7 @@
     validateInput,
     isEnglishWord,
     makeCacheKey,
+    isUntranslatedResult,
     formatRelativeTime,
     formatPartOfSpeech
   };

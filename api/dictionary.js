@@ -16,8 +16,11 @@
     return null;
   }
 
-  function normalizeEntry(entry) {
-    const phonetics = Array.isArray(entry.phonetics) ? entry.phonetics : [];
+  function normalizeEntry(entryOrEntries) {
+    const entries = Array.isArray(entryOrEntries) ? entryOrEntries : [entryOrEntries];
+    const validEntries = entries.filter(Boolean);
+    const first = validEntries[0] || {};
+    const phonetics = validEntries.flatMap((entry) => Array.isArray(entry.phonetics) ? entry.phonetics : []);
     const audioVariants = [...new Map(phonetics
       .filter((item) => item.audio)
       .map((item) => [item.audio, {
@@ -29,15 +32,17 @@
     const phoneticVariants = phonetics
       .filter((item) => item.text)
       .map((item) => ({ text: item.text, region: detectAudioRegion(item.audio || '') }));
-    const phonetic = entry.phonetic || phonetics.map((item) => item.text).find(Boolean) || '';
-    const meanings = (entry.meanings || []).map((meaning) => ({
+    const phonetic = validEntries.map((entry) => entry.phonetic).find(Boolean) || phonetics.map((item) => item.text).find(Boolean) || '';
+    const meanings = validEntries.flatMap((entry) => entry.meanings || []).map((meaning) => ({
       partOfSpeech: meaning.partOfSpeech || '',
+      synonyms: [...new Set([...(meaning.synonyms || []), ...(meaning.definitions || []).flatMap((definition) => definition.synonyms || [])])],
       definitions: (meaning.definitions || []).map((definition) => ({
         definition: definition.definition || '',
-        example: definition.example || ''
+        example: definition.example || '',
+        synonyms: [...new Set(definition.synonyms || [])]
       })).filter((definition) => definition.definition)
     })).filter((meaning) => meaning.definitions.length > 0);
-    return { word: entry.word || '', phonetic, audioUrls, audioVariants, phoneticVariants, meanings };
+    return { word: first.word || '', phonetic, audioUrls, audioVariants, phoneticVariants, meanings };
   }
 
   function createDictionaryClient({ fetchImpl = fetch } = {}) {
@@ -54,7 +59,7 @@
       let data;
       try { data = await response.json(); } catch { throw makeError('词典结果无法读取', 'BAD_RESPONSE'); }
       if (!Array.isArray(data) || !data[0]) return null;
-      return normalizeEntry(data[0]);
+      return normalizeEntry(data);
     }
 
     return { lookup };
