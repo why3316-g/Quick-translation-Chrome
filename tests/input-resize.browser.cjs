@@ -30,6 +30,16 @@ const { chromium } = require('playwright');
     const height = () => page.locator('#sourceInput').evaluate((input) => input.getBoundingClientRect().height);
     await page.waitForFunction(() => document.getElementById('sourceInput').style.height === '64px');
     assert.equal(await height(), 64);
+    const handle = page.locator('#inputResizeHandle');
+    const arrow = handle.locator('span');
+    const handleBox = await handle.boundingBox();
+    const cardBox = await page.locator('.input-card').boundingBox();
+    assert.ok(Math.abs(handleBox.y + handleBox.height / 2 - cardBox.y - cardBox.height) <= 2);
+    assert.equal(await arrow.evaluate((element) => getComputedStyle(element).opacity), '0');
+    await handle.hover();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#inputResizeHandle span')).opacity === '1');
+    await page.mouse.move(10, 10);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#inputResizeHandle span')).opacity === '0');
     async function drag(delta) {
       const box = await page.locator('#inputResizeHandle').boundingBox();
       const x = box.x + box.width / 2;
@@ -55,10 +65,16 @@ const { chromium } = require('playwright');
     await page.reload();
     await page.waitForFunction(() => document.getElementById('sourceInput').style.height === '88px');
     await page.locator('#sourceInput').fill('languages');
+    await page.mouse.move(10, 10);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#inputResizeHandle span')).opacity === '0');
     const screenshot = path.join(os.tmpdir(), 'kuaiyi-input-resize-validated.png');
     await page.screenshot({ path: screenshot });
+    await handle.hover();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#inputResizeHandle span')).opacity === '1');
+    const hoverScreenshot = path.join(os.tmpdir(), 'kuaiyi-input-resize-hover.png');
+    await page.screenshot({ path: hoverScreenshot });
     assert.deepEqual(errors, []);
-    console.log(JSON.stringify({ initial: 64, dragDown: 160, restored: 160, dragUp: 80, keyboard: 88, errors, screenshot }));
+    console.log(JSON.stringify({ arrowHiddenNormally: true, arrowShownOnHover: true, initial: 64, dragDown: 160, restored: 160, dragUp: 80, keyboard: 88, errors, screenshot, hoverScreenshot }));
   } finally {
     await browser.close();
   }

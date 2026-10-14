@@ -59,9 +59,6 @@
       </div>
       <div class="source-input-wrap">
         <textarea id="sourceInput" rows="2" maxlength="5000" placeholder="输入单词或一小段话…"></textarea>
-        <div id="inputResizeHandle" class="input-resize-handle" role="separator" tabindex="0" aria-label="调整原文框高度" aria-orientation="horizontal" aria-controls="sourceInput" aria-valuemin="48" aria-valuemax="400" aria-valuenow="64" title="上下拖动调整高度；也可按上下方向键">
-          <span aria-hidden="true">↕</span>
-        </div>
       </div>
       <div id="sourcePronunciation" class="source-pronunciation is-hidden">
         <span id="sourcePhoneticText" class="phonetic-text"></span>
@@ -72,6 +69,9 @@
         <button id="translateButton" class="primary-button" type="button">
           <span>翻译</span><span class="button-arrow" aria-hidden="true">↗</span>
         </button>
+      </div>
+      <div id="inputResizeHandle" class="input-resize-handle" role="separator" tabindex="0" aria-label="拖动原文框底边调整高度" aria-orientation="horizontal" aria-controls="sourceInput" aria-valuemin="48" aria-valuemax="400" aria-valuenow="64" title="上下拖动调整高度；也可按上下方向键">
+        <span aria-hidden="true">↕</span>
       </div>
     </section>
 

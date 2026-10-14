@@ -71,15 +71,18 @@ button { cursor: pointer; }
 .direction-button.is-active { color: var(--ink); background: var(--white); box-shadow: 0 2px 8px rgba(82,59,42,.08); font-weight: 700; }
 
 .input-card, .result-card, .dictionary-card, .loading-card { border: 1px solid var(--line); border-radius: 18px; background: var(--white); box-shadow: 0 8px 24px rgba(82, 59, 42, .06); }
-.input-card { padding: 14px 14px 12px; }
+.input-card { position: relative; padding: 14px 14px 12px; }
 .input-card-topline { display: flex; justify-content: space-between; align-items: baseline; }
 .input-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
 .input-counter { color: var(--muted); font-size: 10px; }
-.source-input-wrap { position: relative; margin: 7px 0 9px; }
-#sourceInput { display: block; width: 100%; height: 64px; min-height: 48px; max-height: 400px; margin: 0; padding: 0 34px 22px 0; resize: none; overflow: auto; border: 0; outline: 0; color: var(--ink); background: transparent; font: 18px/1.45 Georgia, "Microsoft YaHei", serif; }
-.input-resize-handle { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 32px; height: 24px; border: 1px solid var(--line); border-radius: 6px; color: var(--accent-deep); background: var(--paper); cursor: ns-resize; touch-action: none; user-select: none; font-size: 16px; line-height: 1; }
-.input-resize-handle:hover, .input-resize-handle.is-dragging { border-color: var(--accent); background: var(--honey); }
-.input-resize-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.source-input-wrap { margin: 7px 0 9px; }
+#sourceInput { display: block; width: 100%; height: 64px; min-height: 48px; max-height: 400px; margin: 0; padding: 0; resize: none; overflow: auto; border: 0; outline: 0; color: var(--ink); background: transparent; font: 18px/1.45 Georgia, "Microsoft YaHei", serif; }
+.input-resize-handle { position: absolute; left: 18px; right: 18px; bottom: -6px; height: 12px; display: flex; align-items: center; justify-content: center; cursor: ns-resize; touch-action: none; user-select: none; }
+.input-resize-handle::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 2px; border-radius: 1px; background: var(--accent); opacity: 0; transition: opacity .12s; }
+.input-resize-handle span { position: relative; display: grid; place-items: center; width: 24px; height: 20px; border: 1px solid var(--line); border-radius: 10px; color: var(--accent-deep); background: var(--white); font-size: 14px; line-height: 1; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.input-resize-handle:hover::before, .input-resize-handle:focus-visible::before, .input-resize-handle.is-dragging::before, .input-resize-handle:hover span, .input-resize-handle:focus-visible span, .input-resize-handle.is-dragging span { opacity: 1; }
+.input-resize-handle:focus-visible { outline: none; }
+.input-resize-handle:focus-visible span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .translation-notice { margin: 0 0 12px; color: var(--muted); font-size: 11px; }
 .translation-notice p { margin: 0 0 6px; }
 .source-pronunciation { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 7px; }
