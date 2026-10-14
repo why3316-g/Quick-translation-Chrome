@@ -17,6 +17,7 @@ const state = {
 
 const elements = {
   sourceInput: document.getElementById('sourceInput'),
+  inputResizeHandle: document.getElementById('inputResizeHandle'),
   sourcePronunciation: document.getElementById('sourcePronunciation'),
   sourcePhoneticText: document.getElementById('sourcePhoneticText'),
   sourcePronunciationButtons: document.getElementById('sourcePronunciationButtons'),
@@ -186,7 +187,14 @@ function updateInputCounter() {
 
 async function initializeInputHeight() {
   let savedHeight = await store.getInputHeight();
-  elements.sourceInput.style.height = `${savedHeight}px`;
+  const handle = elements.inputResizeHandle;
+  const applyHeight = (value) => {
+    const height = Math.min(400, Math.max(48, Math.round(value)));
+    elements.sourceInput.style.height = `${height}px`;
+    handle.setAttribute('aria-valuenow', height);
+    return height;
+  };
+  applyHeight(savedHeight);
   let timer;
   const saveHeight = async () => {
     const height = Math.round(elements.sourceInput.getBoundingClientRect().height);
@@ -200,6 +208,40 @@ async function initializeInputHeight() {
   observer.observe(elements.sourceInput);
   document.addEventListener('pointerup', () => {
     window.clearTimeout(timer);
+    return saveHeight().catch(console.error);
+  });
+
+  let drag = null;
+  handle.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || drag) return;
+    event.preventDefault();
+    drag = { pointerId: event.pointerId, screenY: event.screenY, height: elements.sourceInput.getBoundingClientRect().height };
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add('is-dragging');
+  });
+  handle.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    event.preventDefault();
+    applyHeight(drag.height + event.screenY - drag.screenY);
+  });
+  const finishDrag = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const pointerId = drag.pointerId;
+    drag = null;
+    handle.classList.remove('is-dragging');
+    if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+    window.clearTimeout(timer);
+    return saveHeight().catch(console.error);
+  };
+  handle.addEventListener('pointerup', finishDrag);
+  handle.addEventListener('pointercancel', finishDrag);
+  handle.addEventListener('lostpointercapture', finishDrag);
+  handle.addEventListener('keydown', (event) => {
+    const current = elements.sourceInput.getBoundingClientRect().height;
+    const heights = { ArrowUp: current - 8, ArrowDown: current + 8, Home: 48, End: 400 };
+    if (!(event.key in heights)) return;
+    event.preventDefault();
+    applyHeight(heights[event.key]);
     return saveHeight().catch(console.error);
   });
 }

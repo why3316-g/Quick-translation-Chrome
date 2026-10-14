@@ -57,7 +57,12 @@
         <span class="input-label">原文</span>
         <span id="inputCounter" class="input-counter">0 / 5000</span>
       </div>
-      <textarea id="sourceInput" rows="2" maxlength="5000" placeholder="输入单词或一小段话…" title="拖动右下角调整高度，下次打开仍保留"></textarea>
+      <div class="source-input-wrap">
+        <textarea id="sourceInput" rows="2" maxlength="5000" placeholder="输入单词或一小段话…"></textarea>
+        <div id="inputResizeHandle" class="input-resize-handle" role="separator" tabindex="0" aria-label="调整原文框高度" aria-orientation="horizontal" aria-controls="sourceInput" aria-valuemin="48" aria-valuemax="400" aria-valuenow="64" title="上下拖动调整高度；也可按上下方向键">
+          <span aria-hidden="true">↕</span>
+        </div>
+      </div>
       <div id="sourcePronunciation" class="source-pronunciation is-hidden">
         <span id="sourcePhoneticText" class="phonetic-text"></span>
         <div id="sourcePronunciationButtons" class="pronunciation-buttons" aria-label="原文发音"></div>

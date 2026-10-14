@@ -10,15 +10,22 @@ function makePopup({ translatedText = '控制', data = {}, dictionaryEntries = n
   const requests = [];
   function node() {
     const classes = new Set(['is-hidden']);
+    const events = {};
+    const attributes = {};
     return {
-      value: '', textContent: '', style: {}, dataset: {}, children: [], disabled: false,
+      value: '', textContent: '', style: {}, dataset: {}, children: [], disabled: false, events, attributes,
       classList: {
         add: (...items) => items.forEach((item) => classes.add(item)),
         remove: (...items) => items.forEach((item) => classes.delete(item)),
         contains: (item) => classes.has(item),
         toggle(item, enabled) { if (enabled ?? !classes.has(item)) classes.add(item); else classes.delete(item); }
       },
-      addEventListener() {}, setAttribute() {}, focus() {}, scrollIntoView() {},
+      addEventListener(type, handler) { events[type] = handler; },
+      setAttribute(name, value) { attributes[name] = String(value); },
+      setPointerCapture(id) { this.capturedPointer = id; },
+      hasPointerCapture(id) { return this.capturedPointer === id; },
+      releasePointerCapture() { this.capturedPointer = null; },
+      focus() {}, scrollIntoView() {},
       appendChild(child) { this.children.push(child); },
       append(...children) { this.children.push(...children); },
       replaceChildren(...children) { this.children = children; },
@@ -118,4 +125,34 @@ test('input height defaults to a compact size and the dragged height survives re
   const reopened = makePopup({ data });
   await vm.runInContext('initializeInputHeight()', reopened.context);
   assert.equal(reopened.nodes.get('sourceInput').style.height, '128px');
+});
+
+test('the resize handle responds to pointer dragging and saves the height when the pointer is released', async () => {
+  const app = makePopup();
+  await vm.runInContext('initializeInputHeight()', app.context);
+  const handle = app.nodes.get('inputResizeHandle');
+  const event = (screenY) => ({ pointerId: 1, button: 0, screenY, preventDefault() {} });
+  handle.events.pointerdown(event(200));
+  handle.events.pointermove(event(280));
+  assert.equal(app.nodes.get('sourceInput').style.height, '144px');
+  await handle.events.pointerup(event(280));
+  assert.equal(app.data.kuaiyi_input_height, 144);
+  assert.equal(handle.capturedPointer, null);
+  assert.equal(handle.attributes['aria-valuenow'], '144');
+});
+
+test('resize dragging clamps the height and the keyboard can adjust and persist it', async () => {
+  const app = makePopup();
+  await vm.runInContext('initializeInputHeight()', app.context);
+  const handle = app.nodes.get('inputResizeHandle');
+  const event = (screenY) => ({ pointerId: 1, button: 0, screenY, preventDefault() {} });
+  handle.events.pointerdown(event(200));
+  handle.events.pointermove(event(-200));
+  assert.equal(app.nodes.get('sourceInput').style.height, '48px');
+  handle.events.pointermove(event(1000));
+  assert.equal(app.nodes.get('sourceInput').style.height, '400px');
+  await handle.events.pointercancel(event(1000));
+  await handle.events.keydown({ key: 'ArrowUp', preventDefault() {} });
+  assert.equal(app.nodes.get('sourceInput').style.height, '392px');
+  assert.equal(app.data.kuaiyi_input_height, 392);
 });

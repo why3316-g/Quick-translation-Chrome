@@ -75,7 +75,11 @@ button { cursor: pointer; }
 .input-card-topline { display: flex; justify-content: space-between; align-items: baseline; }
 .input-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
 .input-counter { color: var(--muted); font-size: 10px; }
-#sourceInput { display: block; width: 100%; height: 64px; min-height: 48px; max-height: 400px; margin: 7px 0 9px; resize: vertical; border: 0; outline: 0; color: var(--ink); background: transparent; font: 18px/1.45 Georgia, "Microsoft YaHei", serif; }
+.source-input-wrap { position: relative; margin: 7px 0 9px; }
+#sourceInput { display: block; width: 100%; height: 64px; min-height: 48px; max-height: 400px; margin: 0; padding: 0 34px 22px 0; resize: none; overflow: auto; border: 0; outline: 0; color: var(--ink); background: transparent; font: 18px/1.45 Georgia, "Microsoft YaHei", serif; }
+.input-resize-handle { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 32px; height: 24px; border: 1px solid var(--line); border-radius: 6px; color: var(--accent-deep); background: var(--paper); cursor: ns-resize; touch-action: none; user-select: none; font-size: 16px; line-height: 1; }
+.input-resize-handle:hover, .input-resize-handle.is-dragging { border-color: var(--accent); background: var(--honey); }
+.input-resize-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .translation-notice { margin: 0 0 12px; color: var(--muted); font-size: 11px; }
 .translation-notice p { margin: 0 0 6px; }
 .source-pronunciation { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 7px; }
